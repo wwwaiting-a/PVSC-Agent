@@ -88,3 +88,62 @@ export interface VehicleModel {
   weight: number
   color: string
 }
+
+// ---------------------------------------------------------------------------
+// Agent Harness
+// ---------------------------------------------------------------------------
+export interface AgentConfig {
+  model: string
+  model_available: boolean
+  auto_approve: boolean
+  max_steps: number
+  tools: string[]
+  maintenance_webhook: boolean
+  phone_webhook: boolean
+}
+
+export interface AgentToolCall {
+  name: string
+  args: Record<string, unknown>
+}
+
+export interface AgentPending {
+  call: {
+    id: string
+    name: string
+    args: Record<string, unknown>
+  }
+  permission: string
+}
+
+export interface AgentStep {
+  n: number
+  phase: 'model' | 'tool' | 'trace' | string
+  model?: string
+  text?: string
+  tool_calls?: AgentToolCall[]
+  tool?: string
+  args?: Record<string, unknown>
+  ok?: boolean
+  code?: string | null
+  ms?: number
+  result?: string
+  path?: string
+  usage?: Record<string, number>
+}
+
+export interface AgentSession {
+  id: string
+  trigger: string
+  actor: string
+  created_at: string
+  status: 'running' | 'needs_approval' | 'done' | 'failed' | 'max_steps' | string
+  model: string
+  anomaly_id?: string | null
+  prompt?: string | null
+  steps: AgentStep[]
+  pending?: AgentPending | null
+  final?: string | null
+  usage?: Record<string, number>
+  error?: string | null
+}

@@ -36,6 +36,15 @@ export default function TwinView() {
     }
   }, [])
 
+  useEffect(() => {
+    const onFocus = (ev: Event) => {
+      const id = (ev as CustomEvent<string>).detail
+      if (id) scene.current?.focusDevice(id)
+    }
+    window.addEventListener('twin:focus', onFocus as EventListener)
+    return () => window.removeEventListener('twin:focus', onFocus as EventListener)
+  }, [])
+
   return (
     <section className="viewer">
       <div className="viewer-canvas" ref={host}>

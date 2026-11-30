@@ -80,6 +80,10 @@ export class TwinScene {
   /** 1=白天，0=夜里；驱动立牌发光强度 */
   private dayFactor = 1
   private labelEls: { pv: HTMLDivElement; bess: HTMLDivElement; tx: HTMLDivElement } | null = null
+  private focusTarget: THREE.Vector3 | null = null
+  private focusCamera: THREE.Vector3 | null = null
+  private focusRing: THREE.Mesh | null = null
+  private focusUntil = 0
 
   constructor(container: HTMLElement) {
     this.container = container
@@ -109,7 +113,11 @@ export class TwinScene {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.target.set(0, 3.4, 0)
-    this.controls.addEventListener('start', () => { this.userMoved = true })
+    this.controls.addEventListener('start', () => {
+      this.userMoved = true
+      this.focusTarget = null
+      this.focusCamera = null
+    })
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.06
     this.controls.maxPolarAngle = Math.PI * 0.46
@@ -668,6 +676,49 @@ export class TwinScene {
   }
 
   /* ---------------------------------------------------------------- 取景 */
+  /** Agent 工具卡点设备 ID 时，把相机推到该设备并打一圈高亮。 */
+  focusDevice(id: string) {
+    const key = id.trim().toUpperCase()
+    let target: THREE.Vector3
+    let offset: THREE.Vector3
+
+    const chargerIndex = CHARGER_X.findIndex(
+      (_, i) => `DC-${String(i + 1).padStart(2, '0')}` === key,
+    )
+    if (chargerIndex >= 0) {
+      target = new THREE.Vector3(BAY_X[chargerIndex] ?? 0, 0.9, CAR_Z)
+      offset = new THREE.Vector3(7, 6.5, 16)
+    } else if (key === 'BESS-01') {
+      target = new THREE.Vector3(-19.5, 2.2, 4.2)
+      offset = new THREE.Vector3(13, 8, 18)
+    } else if (key === 'PV-01') {
+      target = new THREE.Vector3(0, CANOPY_Y - 1.5, -8)
+      offset = new THREE.Vector3(0, 9, 26)
+    } else if (key === 'TR-01') {
+      target = new THREE.Vector3(19.5, 2.2, 2.5)
+      offset = new THREE.Vector3(-14, 8, 18)
+    } else {
+      return
+    }
+
+    this.userMoved = true
+    this.focusTarget = target
+    this.focusCamera = target.clone().add(offset)
+    this.focusUntil = performance.now() + 5000
+
+    if (!this.focusRing) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xd8b26a, transparent: true, opacity: 0.8,
+        side: THREE.DoubleSide, depthWrite: false,
+      })
+      this.focusRing = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.55, 48), mat)
+      this.focusRing.rotation.x = -Math.PI / 2
+      this.scene.add(this.focusRing)
+    }
+    this.focusRing.position.set(target.x, 0.06, target.z)
+    this.focusRing.visible = true
+  }
+
   /** 按视口比例自动取景，保证不管窗口多宽，站区都完整入画。 */
   private fitToStation() {
     if (this.userMoved) return
@@ -700,6 +751,24 @@ export class TwinScene {
       const active = this.lastState?.chargers[i]?.state === 'charging'
       c.group.position.y = active ? Math.sin(t * 2 + i) * 0.012 : 0
     })
+
+    // Agent 设备聚焦：相机平滑靠近，地面高亮圈 5 秒后消失
+    if (this.focusTarget && this.focusCamera) {
+      this.controls.target.lerp(this.focusTarget, 0.14)
+      this.camera.position.lerp(this.focusCamera, 0.14)
+      if (this.camera.position.distanceTo(this.focusCamera) < 0.2) {
+        this.focusTarget = null
+        this.focusCamera = null
+      }
+    }
+    if (this.focusRing) {
+      const left = this.focusUntil - performance.now()
+      this.focusRing.visible = left > 0
+      if (left > 0) {
+        const mat = this.focusRing.material as THREE.MeshBasicMaterial
+        mat.opacity = 0.25 + 0.55 * Math.abs(Math.sin(performance.now() / 260))
+      }
+    }
 
     this.controls.update()
     this.composer.render()

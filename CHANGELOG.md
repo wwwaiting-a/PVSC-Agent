@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 — 2026-11-23
+
+前端 Agent Console。
+
+### 新增
+- 顶栏 Agent 按钮：模型（DeepSeek/Policy）与 AUTO/MANUAL 状态
+- 右侧抽屉：会话列表、巡检指令、场景注入（储能过温/桩故障/关口越限）
+- 会话详情：步骤时间线、工具卡（参数/结果/耗时）、trace JSON
+- 审批卡：`needs_approval` 时批准/拒绝，逐条授权
+- 工具卡设备 ID 点击 → 3D 相机聚焦 + 地面高亮圈
+- `KERNEL_DB` 环境变量，便于并行启动测试实例
+
 ## 0.3.0 — 2026-11-23
 
 命令、工具与 MVP Harness。

@@ -12,6 +12,8 @@
 
 ![Harness 实时事件](docs/harness-live.png)
 
+![Agent 控制台](docs/agent-console.png)
+
 ## 当前状态（0.3.0 · Harness）
 
 | 部分 | 状态 |
@@ -25,7 +27,7 @@
 | DeepSeek / OpenAI 兼容适配 | ✅ 有 key 用 LLM；无 key 走 PolicyModel |
 | 维修通知 / 电话 | ✅ 模拟通道 + 可选 webhook |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
-| Agent Console UI | ⬜ 未做 |
+| Agent Console UI | ✅ 顶栏入口 + 会话/工具卡/审批/trace |
 
 > 0.3 已经能端到端跑：异常 → watcher → Agent 会话 → 维修通知/电话 → 储能/桩命令 → 回读 → trace。
 > 角色仍是"演示可用"，不是生产系统。
@@ -128,6 +130,15 @@ L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 - trace：`backend/data/traces/{session_id}.json`
 - watcher：每 2 秒看 `anomaly.raised`，自动开会话；`AGENT_AUTO_APPROVE=0` 时等待人工批准
 
+### Agent Console（顶栏 Agent 按钮）
+
+- 顶栏显示当前模型（`deepseek-4.1-flash` / `policy:offline`）和 AUTO/MANUAL
+- 会话列表 + 巡检指令 + "巡检"按钮
+- 步骤时间线、工具卡（参数/结果/耗时）、trace JSON
+- `needs_approval` 时出现批准/拒绝卡片，逐条授权
+- 场景按钮：储能过温 / 桩故障 / 关口越限
+- 工具卡里的 `DC-0x` / `BESS-01` / `PV-01` / `TR-01` 可点击，3D 相机聚焦并高亮
+
 ## 接口
 
 | 方法 | 路径 | 说明 |
@@ -183,7 +194,7 @@ PVSC-Agent/
 
 ## 下一步
 
-1. Agent Console UI：会话、工具卡、审批卡、trace 时间线
+1. Agent Console 细节：会话筛选、trace 回放、工具卡直接重跑
 2. DeepSeek 4.1 flash 联调与工具提示词调优
 3. 异常检测 `anomaly.detected` + ack/close
 4. Q2–Q4：随机规划、滚动修正、实时电价

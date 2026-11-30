@@ -23,7 +23,7 @@
 | DeepSeek / OpenAI 兼容适配 | ✅ 适配器完成；无 key 时 PolicyModel 兜底 |
 | 维修通知 / 电话 | ✅ 模拟通道 + 可选 webhook |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
-| Agent Console UI | ⬜ 未做 |
+| Agent Console UI | ✅ 0.3 完成（顶栏入口/会话/工具卡/审批/trace） |
 
 ![实时界面](kernel-live.png)
 
@@ -54,7 +54,6 @@
 
 - **异常检测**（当前异常是随机注入，不是从遥测里判断出来的）
 - 异常确认 / 关闭 / 升级
-- Agent Console UI（目前用 API / CLI 看会话与 trace）
 - 真实 DeepSeek 4.1 flash 联调（需要 API key）
 - Q2–Q4 优化模型、滚动重规划
 - 指标 API、五场景脚本、P95/Soak
@@ -445,17 +444,17 @@ $env:KERNEL_RESET="0"
 ### 当前限制
 
 - 异常是注入式，不是检测式
-- 没有 Agent Console UI；目前通过 `/api/agent/*`、CLI、事件流查看会话与 trace
 - 真实 DeepSeek 4.1 flash 还没联调（需要 API key；无 key 时走 PolicyModel）
 - 只有 Q1 日前 LP，没有 Q2–Q4、滚动重规划
 - 无指标 API、五场景脚本、P95/Soak
 - 无异常确认/关闭/升级
 - active 异常不跨重启恢复
 - 本地演示无认证；写操作已统一走 commands/tools，但 API 层没有登录/角色
+- Agent Console 还没有会话筛选、trace 回放、工具卡重跑
 
 ### 下一步（按优先级）
 
-1. **Agent Console UI**：会话列表、工具卡、审批卡、trace 时间线
+1. **Agent Console 细节**：会话筛选、trace 回放、工具卡直接重跑
 2. **真实 LLM 联调**：DeepSeek 4.1 flash + 工具调优 + 失败兜底演练
 3. **异常检测**：`anomaly.detected` + `source` + 规则/统计检测 + ack/close
 4. **Q2–Q4**：两阶段随机、滚动修正、实时电价

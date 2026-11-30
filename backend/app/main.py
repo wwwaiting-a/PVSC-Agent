@@ -39,7 +39,7 @@ from .tools import NotificationProvider, ToolRegistry, TwinTools
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist"
-DB_PATH = ROOT / "backend" / "data" / "kernel.db"
+DB_PATH = Path(os.getenv("KERNEL_DB", str(ROOT / "backend" / "data" / "kernel.db")))
 TRACE_DIR = ROOT / "backend" / AGENT["trace_dir"]
 
 

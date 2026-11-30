@@ -261,6 +261,28 @@ agent.final / agent.error
 - 设 `AGENT_AUTO_APPROVE=0` 后，会话会停在 `needs_approval`，等人工批准；
 - 会话失败不会影响内核，只记 `agent.error`。
 
+### 3.8 Agent Console（前端）
+
+顶栏 `Agent` 按钮打开右侧抽屉，实时显示模型与 AUTO/MANUAL 状态。
+
+| 区域 | 功能 |
+|---|---|
+| 顶栏按钮 | 模型（`deepseek-4.1-flash` / `policy:offline`）+ AUTO/MANUAL |
+| 巡检 | 输入指令 → `POST /api/agent/run` |
+| 场景 | 储能过温 / 桩故障 / 关口越限 → `POST /api/scenario/anomaly` |
+| 会话列表 | 最近 20 条，状态点、触发方式、时间、最终摘要 |
+| 详情 | 状态、模型、会话 ID、final/error |
+| 步骤时间线 | 模型轮次 + 工具卡（参数/结果/耗时） |
+| 审批卡 | `needs_approval` 时显示"批准/拒绝"→ `POST /api/agent/approve` |
+| trace | 折叠 JSON + trace 文件路径 |
+| 设备定位 | 工具卡里的 `DC-0x` / `BESS-01` / `PV-01` / `TR-01` 可点，3D 相机聚焦并高亮 |
+
+![Agent 审批](agent-approval.png)
+
+![Agent 完成与 3D 聚焦](agent-console.png)
+
+实现：`frontend/src/components/AgentConsole.tsx`，3D 聚焦在 `TwinScene.focusDevice()`。
+
 ---
 
 ## 4. API
@@ -369,7 +391,7 @@ override -> {kw: 0, by: tester}
 
 1. **真实 DeepSeek 还没联调**：代码是 OpenAI 兼容适配器，需要你提供 key 和 4.1 flash 的实际 model id；没有 key 时走 PolicyModel。
 2. **电话是模拟/webhook**：默认只生成通话号，不接真实运营商；配置 `PHONE_WEBHOOK_URL` 才 POST。
-3. **没有 Agent Console UI**：目前用 API、CLI、事件流/trace 看会话。
+3. **Agent Console 还没有会话筛选、trace 回放、工具卡重跑**。
 4. **session 在内存、trace 在文件**：进程重启后会话列表清空，trace 保留。
 5. **幂等缓存是内存**：重启后失效。
 6. **异常仍是注入式**，不是检测式；没有 ack/close。
@@ -380,7 +402,7 @@ override -> {kw: 0, by: tester}
 
 ## 7. 下一步
 
-1. Agent Console UI：会话列表、工具卡、审批卡、trace 时间线；
+1. Agent Console 细节：会话筛选、trace 回放、工具卡直接重跑；
 2. DeepSeek 4.1 flash 联调（key + model id + 失败兜底演练）；
 3. 异常检测 `anomaly.detected`（规则/统计）+ ack/close；
 4. Q2–Q4：随机规划、滚动修正、实时电价；
