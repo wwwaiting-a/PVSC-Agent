@@ -30,6 +30,26 @@ CREATE TABLE IF NOT EXISTS event_log (
 );
 CREATE INDEX IF NOT EXISTS idx_event_t ON event_log (t_virtual);
 CREATE INDEX IF NOT EXISTS idx_event_type ON event_log (type);
+
+CREATE TABLE IF NOT EXISTS agent_sessions (
+    id            TEXT PRIMARY KEY,
+    created_at    TEXT NOT NULL,
+    t_virtual     TEXT,
+    trigger       TEXT NOT NULL,
+    actor         TEXT,
+    model         TEXT,
+    status        TEXT NOT NULL,
+    anomaly_id    TEXT,
+    prompt        TEXT,
+    final         TEXT,
+    total_tokens  INTEGER NOT NULL DEFAULT 0,
+    steps         INTEGER NOT NULL DEFAULT 0,
+    body          TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_session_created ON agent_sessions (created_at);
+CREATE INDEX IF NOT EXISTS idx_session_trigger ON agent_sessions (trigger);
+CREATE INDEX IF NOT EXISTS idx_session_status ON agent_sessions (status);
 """
 
 
@@ -129,6 +149,76 @@ class EventStore:
             "first_t_virtual": span["a"],
             "last_t_virtual": span["b"],
         }
+
+    # ------------------------------------------------------------------
+    # Agent Session 持久化（运行历史）
+    # 注意：KERNEL_RESET 只清 event_log，不清运行历史。
+    # ------------------------------------------------------------------
+    def save_agent_session(self, data: dict) -> None:
+        usage = data.get("usage") or {}
+        total = int(usage.get("total_tokens") or
+                    (int(usage.get("prompt_tokens") or 0)
+                     + int(usage.get("completion_tokens") or 0)))
+        body = json.dumps(data, ensure_ascii=False, default=str)
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        with self._lock:
+            self.conn.execute(
+                """INSERT OR REPLACE INTO agent_sessions
+                   (id, created_at, t_virtual, trigger, actor, model, status,
+                    anomaly_id, prompt, final, total_tokens, steps, body, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    data.get("id"), data.get("created_at") or now,
+                    data.get("t_virtual"), data.get("trigger", "manual"),
+                    data.get("actor"), data.get("model"), data.get("status"),
+                    data.get("anomaly_id"), data.get("prompt"), data.get("final"),
+                    total, len(data.get("steps") or []), body, now,
+                ),
+            )
+
+    def list_agent_sessions(self, limit: int = 50, trigger: str | None = None,
+                            status: str | None = None,
+                            q: str | None = None) -> list[dict]:
+        where = []
+        args: list = []
+        if trigger:
+            where.append("trigger = ?")
+            args.append(trigger)
+        if status:
+            where.append("status = ?")
+            args.append(status)
+        if q:
+            where.append("(id LIKE ? OR final LIKE ? OR prompt LIKE ?)")
+            like = f"%{q}%"
+            args.extend([like, like, like])
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        args.append(int(limit))
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT id, created_at, t_virtual, trigger, actor, model, status,"
+                " anomaly_id, final, total_tokens, steps"
+                " FROM agent_sessions" + clause +
+                " ORDER BY created_at DESC LIMIT ?",
+                args,
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_agent_session(self, session_id: str) -> dict | None:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT body FROM agent_sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            return json.loads(row["body"])
+        except Exception:
+            return None
+
+    def count_agent_sessions(self) -> int:
+        with self._lock:
+            row = self.conn.execute("SELECT COUNT(*) AS n FROM agent_sessions").fetchone()
+        return int(row["n"])
 
     def close(self) -> None:
         with self._lock:

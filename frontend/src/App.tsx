@@ -6,6 +6,7 @@ import TwinView from './components/TwinView'
 import SideRail from './components/SideRail'
 import ChargerBar from './components/ChargerBar'
 import AgentConsole from './components/AgentConsole'
+import HistoryPanel from './components/HistoryPanel'
 
 /** 06:30–17:30 用白底，其余时间黑底（和场景里的日出日落对齐） */
 const DAY_START = 6.5
@@ -36,6 +37,7 @@ export default function App() {
       </main>
       <ChargerBar />
       <AgentConsole />
+      <HistoryPanel />
     </div>
   )
 }

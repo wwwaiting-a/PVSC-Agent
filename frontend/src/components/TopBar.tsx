@@ -11,6 +11,7 @@ export default function TopBar() {
   const connected = useTwin((x) => x.connected)
   const agentOpen = useTwin((x) => x.agentOpen)
   const setAgentOpen = useTwin((x) => x.setAgentOpen)
+  const setHistoryOpen = useTwin((x) => x.setHistoryOpen)
   const [speed, setSpeed] = useState(60)
   const [paused, setPaused] = useState(false)
   const [agentCfg, setAgentCfg] = useState<AgentConfig | null>(null)
@@ -55,6 +56,7 @@ export default function TopBar() {
     horizon?.days ?? 7,
     Math.floor(horizon?.elapsed_days ?? 0) + 1,
   )
+  const detected = s?.detections?.length ?? 0
   const modelLabel = agentCfg
     ? agentCfg.model.startsWith('policy')
       ? 'policy'
@@ -82,6 +84,12 @@ export default function TopBar() {
             {ended ? `${horizon.days} 日仿真已结束` : `第 ${day} / ${horizon.days} 天`}
           </span>
         )}
+        <span
+          className={`detector-badge ${detected ? 'alert' : ''}`}
+          title="DetectionService 持续读取遥测快照；连续异常才触发 Agent"
+        >
+          检测器 {detected ? `${detected} 异常` : '运行中'}
+        </span>
       </div>
 
       <div className="toolbar">
@@ -97,6 +105,14 @@ export default function TopBar() {
             </button>
           ))}
         </div>
+
+        <button
+          className="history-toggle"
+          onClick={() => setHistoryOpen(true)}
+          title="从 SQLite 读取运行历史"
+        >
+          历史
+        </button>
 
         <button
           className={`agent-toggle ${agentOpen ? 'on' : ''}`}

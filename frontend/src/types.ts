@@ -57,6 +57,20 @@ export interface TwinState {
     remaining_s: number
     ended: boolean
   }
+  detections?: {
+    id: string
+    kind: string
+    subject: string
+    severity: string
+    detail: string
+    confidence: number
+    t_detected: string
+    source?: string
+  }[]
+  detector?: {
+    active: number
+    interval_s: number | null
+  }
   tariff: { period: Period; price: number; label: string }
   pv: { p: number; irradiance: number; t_module: number; kwp: number }
   bess: { soc: number; p: number; state: string; t_cell: number; cycles: number }
@@ -174,7 +188,8 @@ export interface AgentSession {
   trigger: string
   actor: string
   created_at: string
-  status: 'running' | 'needs_approval' | 'done' | 'failed' | 'max_steps' | string
+  t_virtual?: string | null
+  status: 'running' | 'paused' | 'needs_approval' | 'done' | 'failed' | 'max_steps' | string
   model: string
   anomaly_id?: string | null
   prompt?: string | null
@@ -183,4 +198,24 @@ export interface AgentSession {
   final?: string | null
   usage?: Record<string, number>
   error?: string | null
+}
+
+export interface HistorySession {
+  id: string
+  created_at: string
+  t_virtual?: string | null
+  trigger: string
+  actor?: string | null
+  model: string
+  status: string
+  anomaly_id?: string | null
+  final?: string | null
+  total_tokens: number
+  steps: number
+}
+
+export interface HistoryResponse {
+  count: number
+  total: number
+  sessions: HistorySession[]
 }

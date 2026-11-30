@@ -1,4 +1,9 @@
-import type { AgentConfig, AgentSession, AgentUsage } from './types'
+import type {
+  AgentConfig,
+  AgentSession,
+  AgentUsage,
+  HistoryResponse,
+} from './types'
 
 const BASE = '/api'
 
@@ -72,6 +77,21 @@ export const api = {
   setAgentMode: (autoApprove: boolean) =>
     post<AgentConfig>('/agent/mode', { auto_approve: autoApprove }),
   agentUsage: () => get<AgentUsage>('/agent/usage'),
+  historySessions: (params: {
+    limit?: number
+    trigger?: string
+    status?: string
+    q?: string
+  } = {}) => {
+    const qs = new URLSearchParams()
+    qs.set('limit', String(params.limit ?? 100))
+    if (params.trigger) qs.set('trigger', params.trigger)
+    if (params.status) qs.set('status', params.status)
+    if (params.q) qs.set('q', params.q)
+    return get<HistoryResponse>(`/history/sessions?${qs.toString()}`)
+  },
+  historySession: (id: string) =>
+    get<AgentSession>(`/history/sessions/${encodeURIComponent(id)}`),
   injectAnomaly: (kind: string, duration_s = 600) =>
     post<unknown>('/scenario/anomaly', { kind, duration_s }),
   insertVehicle: () => post<unknown>('/kernel/queue/insert', {}),

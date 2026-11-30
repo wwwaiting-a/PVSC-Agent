@@ -76,6 +76,7 @@ class Simulator:
         self.p_grid = 0.0
         self.load_rate = 0.0
         self._derate = 1.0
+        self.detector = None  # DetectionService 在运行时注入；只用于读取检测结果
 
         self._pv_factor = 1.0
         self._ev_factor = 1.0
@@ -775,6 +776,23 @@ class Simulator:
 
         period, price = tariff_at(self.t_virtual.hour)
         active_anomalies = [a.to_dict() for a in self.anomalies.active]
+        detector = getattr(self, "detector", None)
+        detections = detector.to_list() if detector is not None else []
+        if detector is not None:
+            alarms = [
+                {"id": d["id"], "t_virtual": d["t_detected"],
+                 "level": d["severity"], "code": d["kind"],
+                 "message": d["detail"], "cleared": 0,
+                 "confidence": d["confidence"], "source": "detected"}
+                for d in detections
+            ]
+        else:
+            alarms = [
+                {"id": a.id, "t_virtual": _iso(a.raised_at), "level": a.severity,
+                 "code": a.kind, "message": a.detail, "cleared": 0,
+                 "source": "injected"}
+                for a in self.anomalies.active
+            ]
         elapsed_days = max(
             0.0, (self.t_virtual - self.horizon_start).total_seconds() / 86400.0
         )
@@ -864,11 +882,13 @@ class Simulator:
             },
             "chargers": chargers,
             "anomalies": active_anomalies,
-            "alarms": [
-                {"id": a.id, "t_virtual": _iso(a.raised_at), "level": a.severity,
-                 "code": a.kind, "message": a.detail, "cleared": 0}
-                for a in self.anomalies.active
-            ],
+            "alarms": alarms,
+            "detections": detections,
+            "injected_anomalies": active_anomalies,
+            "detector": {
+                "active": len(detections),
+                "interval_s": getattr(detector, "interval", None),
+            },
         }
 
     # ------------------------------------------------------------------

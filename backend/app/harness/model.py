@@ -127,7 +127,7 @@ class PolicyModel:
     async def chat(self, messages: list[dict], tools: list[dict]) -> ModelReply:
         used = {m.get("name") for m in messages if m.get("role") == "tool"}
         snap = self.sim.snapshot()
-        active = snap.get("anomalies") or []
+        active = (snap.get("detections") or []) + (snap.get("anomalies") or [])
         critical = next((a for a in active if a.get("severity") == "critical"), None)
         warning = next((a for a in active if a.get("severity") == "warning"), None)
         anomaly = critical or warning

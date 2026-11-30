@@ -5,7 +5,7 @@
 > 不是“网页加一个外挂大模型 API”，  
 > 而是“事件是事实、命令是意图、工具是动作面、Session 是工作单元、Trace 是证据、页面是投影”。
 
-- 当前版本：`0.5.0`
+- 当前版本：`0.6.0`
 - 运行地址：<http://127.0.0.1:8000>
 - 旧项目：`../PVSC-Twin`（保留作为素材与历史版本）
 - 新仓库只继承**前端界面**和**日前 LP 模型**，其余重新设计
@@ -16,6 +16,8 @@
 ![Agent 控制台](docs/agent-console.png)
 
 ![人工审批](docs/agent-approval.png)
+
+![运行历史](docs/history.png)
 
 ---
 
@@ -222,6 +224,7 @@ Kernel step
 | **L4 Agent Harness** | `backend/app/harness/` | 用 Session 管理“观察→决策→授权→执行→复盘的完整工作单元” | 不写 HTTP、不直接碰状态、不绕过工具 |
 | **L3 Tool Plane** | `backend/app/tools/` | Agent 唯一能看到的动作面：schema、白名单、权限、外部适配 | 不直接改状态；写操作必须转给 L2 |
 | **L2 Command Plane** | `backend/app/commands/` | 把“意图”变成可校验、可回读、可补偿的事务 | 不理解自然语言，不调用 LLM |
+| **L1.5 Detection** | `backend/app/detection.py` | 持续读 L1 遥测快照，连续条件成立后写 `anomaly.detected` | 不读注入标签、不调 LLM、不改状态、不直接开 Agent |
 | **L1 Kernel** | `backend/app/kernel/` | 维护虚拟世界：时钟、状态、事件、到达、会话、储能、异常 | 不调用 LLM，不做 UI，不做权限 |
 | **L0 World** | `backend/app/config.py`、`backend/app/models/` | 物理/业务模型与参数：光伏、储能、车辆、负荷、LP | 不产生事件，不做决策 |
 
@@ -240,12 +243,27 @@ Kernel step
 - 非齐次泊松到达、需求因子、拥挤反馈、三层护栏
 - 充电会话：requested → started → plugged → completed/aborted → ended
 - 储能 SOC/功率/温度、光伏、关口平衡
-- 异常/故障注入（当前是测试夹具，不是检测器）
+- 异常/故障注入（仅作为 Ground Truth 测试夹具）
 - SQLite `event_log`：append-only、单调 seq、一个 step 一个事务
 - EventBus/SSE：提交成功后才推送
 - Runner：墙钟 200ms 一步，按倍速推进
 
 **定义：维护“世界现在是什么”，并把它变成不可变事件。**
+
+### L1.5：Detection / 持续检测
+
+`DetectionService` 是独立协程，每 1 秒读一次快照：
+
+- BESS：`t_cell >= 40℃`
+- 充电桩：`state == fault`
+- 光伏：`factor < 0.60`
+- 关口：`load_rate >= 0.85`
+
+连续 2 个样本异常才确认，连续 3 个样本正常才清除；确认后写 `anomaly.detected`，由 L4 的 watcher 唤起 PolicyModel。
+
+它**不读** `anomaly_id`、注入标签或 `sim.anomalies`；注入仍保留，但只用于验证检测效果。检测器是规则型，不是学习型。
+
+**定义：把“遥测模式”变成“异常事件”，但不做决策。**
 
 ### L2：Command Plane / 命令层
 
@@ -470,7 +488,8 @@ notify_maintenance
 - [x] 10 分钟/小时/队列容量护栏
 - [x] 充电会话全生命周期
 - [x] 光伏、储能、关口功率平衡
-- [x] 4 类异常注入：桩故障、储能过温、光伏骤降、关口越限
+- [x] 4 类异常注入：桩故障、储能过温、光伏骤降、关口越限（Ground Truth 测试夹具）
+- [x] DetectionService：持续读遥测，确认后写 `anomaly.detected`
 - [x] SQLite 事件流 + SSE + 续传
 - [x] 可复现：同 seed 事件流一致
 
@@ -488,11 +507,13 @@ notify_maintenance
 - [x] DeepSeek function calling
 - [x] PolicyModel 离线兜底
 - [x] 自动异常 PolicyModel（0 token）
+- [x] 检测事件驱动，不直接读注入标签
 - [x] 手动巡检 DeepSeek
 - [x] 人工审批 / 自动授权切换
 - [x] 暂停冻结会话
 - [x] Token 用量汇总
 - [x] Watcher 去重 / 7 日停止
+- [x] Session 持久化到 SQLite + 运行历史页
 
 ### 5.4 交互面
 
@@ -505,6 +526,8 @@ notify_maintenance
 - [x] 日报 PDF 按钮
 - [x] 自动/人工审批切换
 - [x] 暂停时显示“已暂停”会话状态
+- [x] 顶栏“历史”页：从 SQLite 读取 Session、步骤、trace、token
+- [x] 顶栏“检测器”状态：运行中 / N 个异常
 
 ### 5.5 指标 / 报告
 
@@ -537,6 +560,8 @@ notify_maintenance
 | POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
 | POST | `/api/agent/mode` | 自动授权 / 人工审批 |
 | GET | `/api/agent/usage` | Token 总/今日/本次/自动/手动 |
+| GET | `/api/history/sessions` | SQLite 运行历史列表 |
+| GET | `/api/history/sessions/{id}` | SQLite 历史会话详情 |
 | POST | `/api/commands` | 运维直接命令 |
 | POST | `/api/scenario/anomaly` | 注入异常（演示/验证） |
 | GET | `/api/plan` | 日前 LP |
@@ -553,6 +578,9 @@ python tools/kernel_check.py
 
 # 命令、工具、权限、异常处置、trace、LLM 兜底
 python tools/agent_check.py
+
+# 检测服务：遥测 -> anomaly.detected
+python tools/detection_check.py
 
 # 钉钉联调
 python tools/notify_check.py --dingtalk
@@ -587,6 +615,7 @@ PVSC-Agent/
 │  │  ├─ metrics.py             指标重算
 │  │  ├─ report.py              日报 HTML/PDF
 │  │  ├─ usage.py               Token 汇总
+│  │  ├─ detection.py           持续检测服务（L1.5）
 │  │  ├─ kernel/
 │  │  │  ├─ events.py           事件类型与 Event
 │  │  │  ├─ store.py            SQLite append-only
@@ -604,8 +633,8 @@ PVSC-Agent/
 │  ├─ tools/                    kernel_check / agent_check / notify_check
 │  ├─ data/                     kernel.db、traces（gitignore）
 │  └─ requirements.txt
-├─ frontend/                     3D / KPI / 事件流 / Agent Console
-└─ docs/                         进度、命令/工具/Harness、截图、自检
+├─ frontend/                     3D / KPI / 事件流 / Agent Console / 运行历史
+└─ docs/                         进度、命令/工具/Harness、截图、history.png
 ```
 
 ---
@@ -614,8 +643,8 @@ PVSC-Agent/
 
 需要诚实说明：
 
-1. **异常仍是注入式**：当前 `AnomalyEngine` 是故障测试夹具，不是遥测检测器；检测器（telemetry + residual/阈值）是下一步。
-2. **Session 在内存**：进程重启后会话列表清空；trace 文件保留。
+1. **检测是规则型，不是学习型**：`DetectionService` 用阈值 + 持续性判定；注入保留为 Ground Truth 测试夹具，检测器不读注入标签。
+2. **Session 已持久化**：`agent_sessions` 表保存会话/步骤/usage；`KERNEL_RESET` 清事件日志但不清运行历史。
 3. **没有认证/角色**：命令层会挡非法参数，但没有 operator/viewer/agent 账号体系。
 4. **没有 P95/Soak**：指标 API 有业务指标，但还没有 API 延迟压测和长时间稳定性报告。
 5. **没有 Q2–Q4**：只有 Q1 日前 LP；随机规划、滚动修正、实时电价未接。
@@ -629,10 +658,10 @@ PVSC-Agent/
 
 ## 10. 下一步
 
-1. **检测式异常**：telemetry 表 + 规则/残差检测 + `anomaly.detected`，注入只作为 Ground Truth
+1. **检测升级**：模型残差/EWMA/CUSUM、误报/漏报统计；注入只作为验证夹具
 2. **五场景脚本 + P95/Soak + 证据包**
 3. **认证/角色**：operator / viewer / agent
-4. **Session 持久化 + trace 回放**
+4. **trace 回放**：按事件时间轴重放历史会话
 5. **Q2–Q4**：随机规划、滚动修正、实时电价
 6. **真实遥测**：OCPP / Modbus / MQTT
 

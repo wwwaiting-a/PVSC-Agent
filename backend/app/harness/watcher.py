@@ -13,11 +13,13 @@ from .loop import AgentHarness
 
 class AnomalyWatcher:
     def __init__(self, harness: AgentHarness, store, *,
-                 auto_approve: bool = True, interval: float = 2.0) -> None:
+                 auto_approve: bool = True, interval: float = 2.0,
+                 event_types: tuple[str, ...] = ("anomaly.detected",)) -> None:
         self.harness = harness
         self.store = store
         self.auto_approve = auto_approve
         self.interval = interval
+        self.event_types = event_types
         self.seen: set[str] = set()
         self._task: asyncio.Task | None = None
 
@@ -40,9 +42,9 @@ class AnomalyWatcher:
                 continue
             last = events[-1].seq
             for e in events:
-                if e.type != "anomaly.raised":
+                if e.type not in self.event_types:
                     continue
-                aid = str(e.payload.get("anomaly_id") or "")
+                aid = str(e.payload.get("anomaly_id") or e.payload.get("detection_id") or "")
                 if not aid or aid in self.seen:
                     continue
                 self.seen.add(aid)

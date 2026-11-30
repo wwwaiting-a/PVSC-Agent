@@ -150,6 +150,20 @@ button {
   color: var(--text);
 }
 
+.detector-badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.detector-badge.alert {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
 .toolbar {
   display: flex;
   align-items: center;
@@ -1550,4 +1564,329 @@ button {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
+}
+
+/* ------------------------------------------------------------- 运行历史 */
+.history-toggle {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  border-radius: 3px;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.history-toggle:hover {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
+.history-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+.history-panel {
+  position: fixed;
+  inset: 4vh 4vw;
+  z-index: 81;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+}
+
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.history-head p {
+  margin: 4px 0 0;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.history-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.history-actions button {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  border-radius: 3px;
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.history-actions button:hover {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
+.history-filters {
+  display: flex;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-filters input,
+.history-filters select {
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.history-filters input {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-error {
+  margin: 10px 18px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--bad);
+  color: var(--bad);
+  font-size: 11px;
+}
+
+.history-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 390px 1fr;
+}
+
+.history-list {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+
+.history-empty {
+  padding: 24px 18px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.history-row {
+  display: flex;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+
+.history-row:hover,
+.history-row.on {
+  background: var(--panel-soft);
+}
+
+.history-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.history-dot.s-done { background: var(--ok); }
+.history-dot.s-paused { background: var(--warn); }
+.history-dot.s-needs_approval { background: var(--warn); }
+.history-dot.s-failed { background: var(--bad); }
+
+.history-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-row-main b {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.history-row-main em {
+  font-style: normal;
+  color: var(--text-2);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-row-main small {
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.history-row-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+}
+
+.history-row-meta i {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.history-row-meta i.s-done { color: var(--ok); }
+.history-row-meta i.s-paused,
+.history-row-meta i.s-needs_approval { color: var(--warn); }
+.history-row-meta i.s-failed { color: var(--bad); }
+
+.history-row-meta small {
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.history-detail {
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 20px 30px;
+}
+
+.history-detail-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-detail-head b {
+  font-size: 12px;
+}
+
+.history-detail-head span {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.history-detail-head code {
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.history-final {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: var(--panel-soft);
+  border-left: 2px solid var(--text-2);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.history-step-title {
+  margin: 14px 0 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.history-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.history-step {
+  display: grid;
+  grid-template-columns: 36px minmax(100px, 180px) 60px 1fr;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+}
+
+.history-step > span {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.history-step > b {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.history-step > em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.history-step > p {
+  margin: 0;
+  font-size: 10px;
+  color: var(--text-2);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.history-trace {
+  margin-top: 14px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.history-trace summary {
+  cursor: pointer;
+}
+
+.history-trace pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 980px) {
+  .history-panel { inset: 2vh 2vw; }
+  .history-body { grid-template-columns: 1fr; }
+  .history-list { max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); }
 }

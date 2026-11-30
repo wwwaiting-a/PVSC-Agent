@@ -30,7 +30,7 @@ EVENT_TYPES = frozenset({
     # 外部动作
     "notification.sent",
     # 异常
-    "anomaly.raised", "anomaly.cleared",
+    "anomaly.detected", "anomaly.raised", "anomaly.cleared",
     # 站级
     "station.derated",
     # 快照

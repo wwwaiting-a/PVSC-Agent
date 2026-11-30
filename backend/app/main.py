@@ -30,6 +30,7 @@ from starlette.background import BackgroundTask
 
 from .commands import Command, CommandExecutor
 from .config import AGENT, STATION, VEHICLES
+from .detection import DetectionService
 from .harness import AgentHarness, AnomalyWatcher, DeepSeekAdapter, PolicyModel
 from .kernel.bus import EventBus
 from .kernel.events import EVENT_TYPES
@@ -65,6 +66,8 @@ async def lifespan(app: FastAPI):
     store = EventStore(DB_PATH, reset=reset)
     bus = EventBus()
     sim = Simulator(store, bus)
+    detector = DetectionService(sim, store)
+    sim.detector = detector
     runner = KernelRuntime(sim, bus)
     commands = CommandExecutor(sim)
     provider = NotificationProvider(sim)
@@ -87,11 +90,13 @@ async def lifespan(app: FastAPI):
 
     rt.store, rt.bus, rt.sim, rt.runner = store, bus, sim, runner
     rt.commands, rt.tools, rt.provider = commands, tools, provider
+    rt.detector = detector
     rt.harness, rt.auto_harness = harness, auto_harness
     rt.watcher, rt.auto_approve = watcher, auto_approve
     rt.auto_engine, rt.auto_run = auto_engine, auto_run
 
     runner.start()
+    detector.start()
     if auto_run:
         watcher.start()
     print(f"[kernel] ready  t={sim.t_virtual.isoformat(timespec='seconds')}  "
@@ -104,6 +109,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await watcher.stop()
+        await detector.stop()
         await runner.stop()
         store.close()
 
@@ -423,6 +429,32 @@ async def agent_mode(body: AgentModeBody) -> dict:
 def agent_usage() -> dict:
     _need_kernel()
     return collect_usage(TRACE_DIR, _live_sessions())
+
+
+@app.get("/api/history/sessions")
+def history_sessions(limit: int = Query(50, ge=1, le=200),
+                     trigger: str | None = Query(None),
+                     status: str | None = Query(None),
+                     q: str | None = Query(None)) -> dict:
+    _need_kernel()
+    rows = rt.store.list_agent_sessions(limit=limit, trigger=trigger,
+                                        status=status, q=q)
+    return {"count": len(rows), "total": rt.store.count_agent_sessions(),
+            "sessions": rows}
+
+
+@app.get("/api/history/sessions/{session_id}")
+def history_session(session_id: str) -> dict:
+    _need_kernel()
+    data = rt.store.get_agent_session(session_id)
+    if data is None:
+        for harness in _session_owners():
+            data = harness.get_session(session_id)
+            if data is not None:
+                break
+    if data is None:
+        raise HTTPException(404, "session not found")
+    return data
 
 
 @app.get("/api/agent/sessions")

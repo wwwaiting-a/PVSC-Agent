@@ -17,11 +17,13 @@ interface TwinStore {
   history: Point[]
   connected: boolean
   agentOpen: boolean
+  historyOpen: boolean
   setState: (s: TwinState) => void
   pushEvent: (e: TwinEvent) => void
   seedHistory: (h: Point[]) => void
   setConnected: (v: boolean) => void
   setAgentOpen: (v: boolean) => void
+  setHistoryOpen: (v: boolean) => void
 }
 
 export const useTwin = create<TwinStore>((set) => ({
@@ -30,6 +32,7 @@ export const useTwin = create<TwinStore>((set) => ({
   history: [],
   connected: false,
   agentOpen: false,
+  historyOpen: false,
 
   setState: (s) =>
     set((prev) => {
@@ -54,6 +57,7 @@ export const useTwin = create<TwinStore>((set) => ({
   seedHistory: (h) => set({ history: h.slice(-MAX_POINTS) }),
   setConnected: (v) => set({ connected: v }),
   setAgentOpen: (v) => set({ agentOpen: v }),
+  setHistoryOpen: (v) => set({ historyOpen: v }),
 }))
 
 /** 单例 SSE 连接：断线由浏览器自动重连（带 Last-Event-ID 续传）。 */

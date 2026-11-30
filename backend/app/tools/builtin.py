@@ -278,13 +278,21 @@ class TwinTools:
         }
 
     def read_anomalies(self, ctx: ToolContext) -> dict:
-        active = [a.to_dict() for a in self.sim.anomalies.active]
+        detector = getattr(self.sim, "detector", None)
+        detected = detector.to_list() if detector is not None else []
+        injected = [a.to_dict() for a in self.sim.anomalies.active]
+        active = detected if detector is not None else injected
         recent = [
             {"seq": e.seq, "t_virtual": e.t_virtual, "type": e.type,
              "subject": e.subject, "payload": e.payload}
-            for e in self.store.by_type("anomaly.raised", 10)
+            for e in self.store.by_type("anomaly.detected", 10)
         ]
-        return {"active": active, "recent_raised": recent}
+        return {
+            "active": active,
+            "detections": detected,
+            "injected_anomalies": injected,
+            "recent_detected": recent,
+        }
 
     def solve_plan(self, ctx: ToolContext, day: str | None = None,
                    soc_start_kwh: float | None = None) -> dict:

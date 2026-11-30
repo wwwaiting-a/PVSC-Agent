@@ -60,6 +60,7 @@ class AgentHarness:
         session = new_session(
             trigger, actor, model=self._model_name(),
             prompt=prompt, anomaly_id=anomaly_id,
+            t_virtual=self.sim.t_virtual.isoformat(timespec="seconds"),
         )
         self.sessions[session.id] = session
         session.messages = build_messages(session, self.sim)
@@ -71,6 +72,7 @@ class AgentHarness:
             "anomaly_id": anomaly_id,
             "auto_approve": auto_approve,
         })
+        self._save(session)
         try:
             return await self._loop(session, auto_approve=auto_approve, actor=actor)
         except Exception as exc:
@@ -334,14 +336,16 @@ class AgentHarness:
 
     def _save(self, session: AgentSession) -> None:
         try:
+            session.steps = [s for s in session.steps if s.get("phase") != "trace"]
             path = write_trace(session, self.trace_dir)
             session.steps.append({
                 "n": len(session.steps) + 1,
                 "phase": "trace",
                 "path": str(path),
             })
+            self.store.save_agent_session(session.to_dict())
         except Exception as exc:
-            print("[harness] trace failed:", exc)
+            print("[harness] trace/session save failed:", exc)
 
     def _model_name(self) -> str:
         return getattr(self.model, "name", self.model.__class__.__name__)

@@ -19,6 +19,7 @@ class Runtime:
     commands: CommandExecutor | None = None
     tools: ToolRegistry | None = None
     provider: NotificationProvider | None = None
+    detector: object | None = None
     harness: AgentHarness | None = None
     auto_harness: AgentHarness | None = None
     watcher: AnomalyWatcher | None = None

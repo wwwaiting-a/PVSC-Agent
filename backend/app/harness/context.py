@@ -45,6 +45,7 @@ def compact_state(sim) -> dict:
             "cost_today": s["station"]["cost_today"],
         },
         "anomalies": s["anomalies"],
+        "detections": s.get("detections", []),
         "chargers": [
             {"id": c["id"], "state": c["state"], "p": c["p"],
              "limit_kw": c["limit_kw"]}
@@ -61,14 +62,19 @@ def build_messages(session, sim) -> list[dict]:
         + json.dumps(state, ensure_ascii=False, separators=(",", ":"))
     )
     if session.trigger == "anomaly":
+        snap = sim.snapshot()
+        pools = [
+            snap.get("detections") or [],
+            snap.get("anomalies") or [],
+        ]
         anomaly = next(
-            (a for a in (sim.snapshot().get("anomalies") or [])
+            (a for pool in pools for a in pool
              if a.get("id") == session.anomaly_id),
             None,
         )
         body = (
             f"异常触发：{json.dumps(anomaly, ensure_ascii=False) if anomaly else '未知异常'}\n"
-            "请判断是否需要通知维修、拨打电话、调整储能或限制充电桩，并按工具流程执行。"
+            "请判断是否需要通知维修、调整储能或限制充电桩，并按工具流程执行。"
         )
     else:
         body = session.prompt or "请巡检当前运行状态，发现风险时给出处置建议。"

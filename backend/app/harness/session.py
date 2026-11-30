@@ -16,7 +16,8 @@ class AgentSession:
     trigger: str
     actor: str
     created_at: str
-    status: str = "running"          # running | needs_approval | done | failed | max_steps
+    t_virtual: str | None = None
+    status: str = "running"          # running | paused | needs_approval | done | failed | max_steps
     model: str = "policy"
     anomaly_id: str | None = None
     prompt: str | None = None
@@ -39,12 +40,14 @@ class AgentSession:
 
 def new_session(trigger: str, actor: str, *, model: str,
                 prompt: str | None = None,
-                anomaly_id: str | None = None) -> AgentSession:
+                anomaly_id: str | None = None,
+                t_virtual: str | None = None) -> AgentSession:
     return AgentSession(
         id=new_id("as"),
         trigger=trigger,
         actor=actor,
         created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+        t_virtual=t_virtual,
         model=model,
         prompt=prompt,
         anomaly_id=anomaly_id,

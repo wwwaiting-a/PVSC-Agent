@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0 — 2026-11-24
+
+持续检测 + Session 持久化 + 运行历史。
+
+### 新增
+- `DetectionService`：独立协程每 1s 读遥测快照，连续 2 次异常确认，连续 3 次正常清除
+- BESS 温度、充电桩状态、光伏因子、关口负载率四类检测
+- `anomaly.detected` 事件；watcher 改为只订阅检测事件，不再直接响应注入标签
+- Agent 自动会话由 `det_...` 检测 ID 触发，PolicyModel 仍为 0 token
+- `agent_sessions` SQLite 表：会话、步骤、usage、trace 持久化
+- `GET /api/history/sessions`、`/api/history/sessions/{id}`
+- 顶栏“历史”页：列表、筛选、步骤、trace、token
+- 顶栏“检测器”状态：运行中 / N 个异常
+- `tools/detection_check.py`
+
+### 变更
+- Session 增加 `t_virtual` 字段
+- 历史数据不随 `KERNEL_RESET` 删除；事件日志仍按默认重置
+- 注入保留为 Ground Truth 测试夹具；检测器只读可观测快照
+
 ## 0.5.0 — 2026-11-23
 
 指标、日报、插单、Token 面板与人工审批。

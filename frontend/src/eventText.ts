@@ -79,11 +79,17 @@ export function describe(e: TwinEvent): EventLine | null {
         title: `${e.subject} ${p.state === 'fault' ? '故障停用' : '恢复可用'}`,
         detail: p.reason,
       }
+    case 'anomaly.detected':
+      return {
+        tone: p.severity === 'critical' ? 'bad' : p.severity === 'warning' ? 'warn' : 'info',
+        title: `检测到 ${ANOMALY_LABEL[p.kind] ?? p.kind} · ${p.subject ?? e.subject}`,
+        detail: `${p.detail ?? ''} · 置信度 ${Math.round((p.confidence ?? 0) * 100)}%`,
+      }
     case 'anomaly.raised':
       return {
         tone: p.severity === 'critical' ? 'bad' : p.severity === 'warning' ? 'warn' : 'info',
-        title: `${ANOMALY_LABEL[p.kind] ?? p.kind} · ${p.subject ?? e.subject}`,
-        detail: `${p.detail}（预计 ${Math.round((p.duration_s ?? 0) / 60)} 分钟）`,
+        title: `故障注入（测试）· ${ANOMALY_LABEL[p.kind] ?? p.kind}`,
+        detail: `${p.subject ?? e.subject} · ${p.detail}`,
       }
     case 'anomaly.cleared':
       return {
@@ -193,7 +199,8 @@ export function describe(e: TwinEvent): EventLine | null {
         detail: `${provider}${p.status}${p.simulated ? ' · 模拟通道' : ' · 真实通道'}${p.error ? ` · ${p.error}` : ''}`,
       }
     }
-    case 'kernel.horizon_reached':      return {
+    case 'kernel.horizon_reached':
+      return {
         tone: 'info',
         title: `${p.days ?? 7} 日仿真结束`,
         detail: `${p.start ?? ''} → ${p.end ?? ''}，时钟已停止`,
