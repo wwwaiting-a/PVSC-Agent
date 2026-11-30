@@ -1,44 +1,47 @@
 # PVSC-Agent
 
-光储充一体化电站的数字孪生，**以 Agent 为中心**重构。
+**光储充一体化充电站的数字孪生，以 Agent 为中心重构。**
 
-- 旧项目：`../PVSC-Twin`（保留不动，作为素材库与历史版本）
-- 新仓库：只继承**前端界面**和**LP 模型**，其余文档、证据、仿真内核全部舍弃
-- 目标架构：[ARCHITECTURE.md](ARCHITECTURE.md)
-- 当前成果与内核/异常定义：[docs/01-progress.md](docs/01-progress.md)
-- 命令/工具/Harness：[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
+> 不是“网页加一个外挂大模型 API”，  
+> 而是“事件是事实、命令是意图、工具是动作面、Session 是工作单元、Trace 是证据、页面是投影”。
+
+- 当前版本：`0.5.0`
+- 运行地址：<http://127.0.0.1:8000>
+- 旧项目：`../PVSC-Twin`（保留作为素材与历史版本）
+- 新仓库只继承**前端界面**和**日前 LP 模型**，其余重新设计
+- 深入文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 
 ![实时界面](docs/kernel-live.png)
 
-![Harness 实时事件](docs/harness-live.png)
-
 ![Agent 控制台](docs/agent-console.png)
 
-## 当前状态（0.5.0 · 指标 / 日报 / 插单 / 审批）
+![人工审批](docs/agent-approval.png)
 
-| 部分 | 状态 |
-|---|---|
-| 孪生内核（时钟/到达/会话/储能/异常） | ✅ 单步一个事务，异常隔离 |
-| 事件流（SQLite append-only + SSE） | ✅ REST 增量 + SSE 实时 |
-| 继承的前端（3D + 看板 + 事件流） | ✅ 已接实时数据 |
-| 命令执行器（校验/回读/幂等/补偿） | ✅ 3 个写动作 |
-| 工具层（10 个工具） | ✅ 读写/外部工具，白名单 + schema |
-| MVP Harness（Session/Model/Permission/Trace） | ✅ 可跑 |
-| 自动异常处置 | ✅ PolicyModel，0 token |
-| 手动巡检 / 解释 | ✅ DeepSeek `deepseek-flash` |
-| 运维通知 | ✅ 钉钉真消息（可选）+ 模拟兜底 |
-| 仿真时间窗 | ✅ 7 个虚拟日，到期自动暂停 |
-| 指标 API / 日报 PDF | ✅ `/api/metrics` + Edge 单页 PDF |
-| 排队插单 | ✅ 队首优先 + 事件/指标 |
-| Token 用量面板 | ✅ Agent Console 实时汇总 |
-| 人工审批 | ✅ 自动/人工切换 + 逐条批准 |
-| 异常检测 / 确认 / 关闭 | ⬜ 未做 |
-| Agent Console UI | ✅ 顶栏入口 + 会话/工具卡/审批/trace |
+---
 
-> 0.4 的闭环：异常 → watcher → **PolicyModel 自动处置**（0 token）→ 钉钉告警 → 储能/桩命令 → 回读 → trace。
-> 需要 AI 时再手动点“巡检”，只有这时才调用 DeepSeek。
+## 0. 为什么它不是“网页 + 外挂 AI”
 
-## 快速开始
+| 维度 | 传统网页 + AI 外挂 | 本项目 |
+|---|---|---|
+| 中心 | 页面 / 聊天框 | **Agent Session** |
+| 事实源 | 页面状态、接口返回 | **event_log（append-only）** |
+| 动作 | 直接调 API、改状态 | **Tools → Commands → 回读/补偿** |
+| 触发 | 人点按钮 | **Watcher / 事件 / 人工巡检** |
+| 权限 | 基本没有 | **读自动；写/外部需授权** |
+| 证据 | 截图、控制台日志 | **trace + seq + 回读结果** |
+| 模型 | 系统依赖 LLM | **PolicyModel 可离线兜底；LLM 可替换** |
+| 页面 | 系统本体 | **只读投影 / 观察面** |
+| 实时性 | LLM 直接参与业务 | **200ms 快环不经过 LLM** |
+
+一句话：
+
+> **页面可以关掉，Agent 仍然可以由事件驱动；模型可以不可用，系统仍然能按策略运行。**
+
+---
+
+## 1. 快速开始
+
+### 1.1 启动
 
 ```powershell
 cd "D:\DSH Workspace\PVSC-Agent"
@@ -48,46 +51,61 @@ cd "D:\DSH Workspace\PVSC-Agent"
 
 如果 PowerShell 拦截未签名脚本，`start.cmd` 会只对本次调用绕过执行策略。
 
-> 默认每次启动清空事件表（`KERNEL_RESET=1`）；保留历史：`$env:KERNEL_RESET="0"`。
-
-### 接 DeepSeek 4.1 flash
-
-`.env` 会被后端自动加载（已 gitignore），也可以直接用环境变量：
+默认每次启动清空事件表（`KERNEL_RESET=1`）；保留历史：
 
 ```powershell
-$env:DEEPSEEK_API_KEY="sk-..."
-$env:DEEPSEEK_BASE_URL="https://api.deepseek.com"
-$env:DEEPSEEK_MODEL="deepseek-flash"   # 4.1 Flash 的实际 model id
-$env:AGENT_AUTO_APPROVE="1"            # 0 = 每个写动作都要人工批准
-$env:AGENT_AUTO_ENGINE="policy"        # 自动异常用 PolicyModel，0 token
-$env:SIM_HORIZON_DAYS="7"              # 7 个虚拟日后自动停止
-.\start.cmd
+$env:KERNEL_RESET="0"
 ```
 
-也可以复制 `.env.example` 为 `.env` 填好，直接 `.\start.cmd`。
-没有 key 也能完整运行：Harness 自动退回确定性 `PolicyModel`。
+### 1.2 `.env`
 
-### 7 个虚拟日
-
-- 内核从 `2026-11-10 05:30` 开始，走满 **7 个虚拟日**（到 `2026-11-17 05:30`）自动暂停；
-- 到点后 runner/watcher 停止，`/api/agent/run`、`/api/commands`、场景注入返回 409；
-- 页面保留最终状态，可以看 trace 和事件流；
-- 重启服务后默认 `KERNEL_RESET=1`，时钟从第 1 天重新开始；
-- 倍速只影响真实耗时：60× 约 2h48m，300× 约 34min 走完 7 天。
-
-自动异常默认走 `PolicyModel`，不消耗 DeepSeek token；只有手动“巡检”才调用 LLM。
-要恢复“自动也走 LLM”，设 `AGENT_AUTO_ENGINE=llm`（不建议长时间开）。
-
-### 接钉钉真消息
+后端启动时自动加载项目根目录 `.env`（已 gitignore）。可直接复制 `.env.example`：
 
 ```ini
-DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=...
+DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-flash
+
+AGENT_AUTO_RUN=1
+AGENT_AUTO_APPROVE=1
+AGENT_AUTO_ENGINE=policy
+SIM_HORIZON_DAYS=7
+
+DINGTALK_WEBHOOK=
 DINGTALK_SECRET=
 ```
 
-- 钉钉群机器人：所有 warning/critical 直接发真消息；
-- 未配置或调用失败会自动落回模拟，不会假装成功；
-- 只做通知，不提供电话功能。
+关键配置：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DEEPSEEK_API_KEY` | 空 | 没有 key 自动退回 PolicyModel |
+| `DEEPSEEK_MODEL` | `deepseek-flash` | 4.1 Flash 的实际 model id |
+| `AGENT_AUTO_RUN` | `1` | 是否启动异常 watcher |
+| `AGENT_AUTO_ENGINE` | `policy` | 自动异常走 PolicyModel（0 token）或 `llm` |
+| `AGENT_AUTO_APPROVE` | `1` | 写/外部动作是否自动授权；UI 可切换 |
+| `SIM_HORIZON_DAYS` | `7` | 仿真时间窗（虚拟日） |
+| `DINGTALK_WEBHOOK` | 空 | 钉钉群机器人；空则模拟 |
+| `DINGTALK_SECRET` | 空 | 钉钉加签密钥 |
+| `KERNEL_DB` | `backend/data/kernel.db` | SQLite 路径 |
+| `KERNEL_RESET` | `1` | 启动时清空事件表 |
+
+### 1.3 7 个虚拟日
+
+- 起点：`2026-11-10 05:30`
+- 终点：`2026-11-17 05:30`
+- 走满 7 个**虚拟日**后自动暂停，写 `kernel.horizon_reached`
+- runner / watcher 停止；`agent/run`、`commands`、场景注入、插单返回 409
+- 页面保留最终状态，可查看 trace / 事件流
+- 重启后默认从第 1 天重新开始
+- 60× 约 2h48m；300× 约 34min 走完 7 天
+
+### 1.4 钉钉真消息
+
+```ini
+DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=...
+DINGTALK_SECRET=SEC...
+```
 
 联调：
 
@@ -96,169 +114,514 @@ cd backend
 python tools/notify_check.py --dingtalk
 ```
 
-## 分层
+未配置或失败时自动落回模拟工单；不会假装成功。当前只做钉钉通知，**没有电话功能**。
 
+---
+
+## 2. 总体架构
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ L5 交互面                                                     │
+│ 3D / KPI / 事件流 / 排队 / Agent Console / CLI / PDF 日报      │
+│ REST + SSE                                                    │
+└──────────────────────────────▲───────────────────────────────┘
+                               │ state / event / session
+┌──────────────────────────────┴───────────────────────────────┐
+│ L4 Agent Harness                                              │
+│ Session · Context · Model · Permission · Loop · Trace         │
+│ Watcher · 自动/人工审批 · 暂停检查点                            │
+│                                                                │
+│ observe → plan → propose → authorize → execute → verify        │
+└──────────────────────────────▲───────────────────────────────┘
+                               │ tool calls / results
+┌──────────────────────────────┴───────────────────────────────┐
+│ L3 Tools                                                      │
+│ ToolRegistry · ToolSpec · 10 个工具 · NotificationProvider     │
+│ 读 / 写 / external；白名单 + JSON Schema                       │
+└──────────────────────────────▲───────────────────────────────┘
+                               │ commands
+┌──────────────────────────────┴───────────────────────────────┐
+│ L2 Command Plane                                              │
+│ Command schema · Executor · 校验 · 幂等 · 回读 · 补偿          │
+└──────────────────────────────▲───────────────────────────────┘
+                               │ state changes
+┌──────────────────────────────┴───────────────────────────────┐
+│ L1 Kernel                                                     │
+│ 虚拟时钟 · 状态 · event_log · SSE bus · Runner                 │
+│ Simulator · 到达 · 会话 · 储能 · 异常/故障注入                  │
+└──────────────────────────────▲───────────────────────────────┘
+                               │ physical/business models
+┌──────────────────────────────┴───────────────────────────────┐
+│ L0 World                                                      │
+│ 光伏 / 储能 / 充电桩 / 车辆 / 负荷 / 日前 LP                    │
+└──────────────────────────────────────────────────────────────┘
 ```
-L4 交互面     旧前端（3D/看板/事件流）        ← 已接
-L3 Harness    Session / Model / Permission / Trace / Watcher  ← 0.3 MVP
-L2 Tools      10 个工具 + 场景注入             ← 0.3
-L1 Kernel     时钟 / 状态 / 事件 / 命令执行器  ← 0.2/0.3
-L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
+
+依赖方向只能向下：
+
+```text
+L5 → API → L4 → L3 → L2 → L1 → L0
 ```
 
-- Agent 不直接改世界，只能调工具；
-- 写工具只能走 `CommandExecutor`（校验 → 应用 → 回读 → 补偿）；
-- 读工具自动执行；写/外部工具需要授权；
-- 所有工具调用、审批、命令、通知都落事件与 trace。
+Agent 永远不能直接访问 L1/L0；它只能看到 L3 的工具。
 
-## 内核
+### 2.1 双环路
 
-### 事件流
+| 环路 | 周期 | 谁在跑 | 允许 LLM？ |
+|---|---|---|---|
+| 快环 | 200ms 实时 tick | 物理模型、状态机、功率平衡、事件落库 | **不允许** |
+| 慢环 | 事件 / 决策点 / 用户提问 | Harness：观察、诊断、提案、授权、执行 | 允许（自动异常默认 PolicyModel） |
 
-- `event_log(seq, t_virtual, t_wall, type, subject, payload, mode)` 只追加
-- 一个 `step()` = 一个 SQLite 事务；提交成功后才推 SSE
-- 单步失败：回滚 → 写 `kernel.error` → 抛出；runner 继续
-- SSE 支持 `Last-Event-ID` 续传
+原因：LLM 的秒级延迟和不确定性不能污染 200ms 的仿真。Agent 只在“该做决定”的时候进来。
 
-### 车辆到达
+### 2.2 数据流
 
-非齐次泊松 + 每小时需求因子（0.78–1.22）+ 拥挤反馈 + 三层护栏：
+```text
+Kernel step
+  → event_log(append-only)
+  → SSE
+  → 3D / KPI / 事件流 / Agent Console
 
-- 任意 10 分钟 ≤8 辆、任意小时 ≤24 辆、单 tick 上限
-- 队列上限 8；满了记 `session.rejected`
-- 7 天自检：单日 101–120 辆，最大排队 6，10 分钟峰值 7
+异常 / 人工巡检
+  → AgentSession
+  → Context + tools schema
+  → PolicyModel / DeepSeek
+  → tool_calls
+  → CommandExecutor
+  → Kernel state
+  → 回读 → verified / compensated
+  → notification.sent
+  → agent.final
+  → trace JSON
+```
 
-### 异常
+---
 
-每天期望 6 条、同时最多 2 条：
+## 3. 分层定义
 
-| 异常 | 影响 | 时长 |
-|---|---|---|
-| `charger.fault` | 桩停用，正在充的会话中止 | 5–20 min |
-| `bess.over_temp` | PCS 降额到 25% | 10–30 min |
-| `pv.cloud_drop` | 光伏出力 ×0.35 | 5–15 min |
-| `grid.overload` | 充电负荷 ×0.70 | 2–10 min |
+| 层 | 目录 | 一句话定义 | 不做什么 |
+|---|---|---|---|
+| **L5 交互面** | `backend/app/main.py`、`frontend/` | 把状态、事件、会话投影成人能看/能点的界面 | 不持有业务事实，不直接改世界 |
+| **L4 Agent Harness** | `backend/app/harness/` | 用 Session 管理“观察→决策→授权→执行→复盘的完整工作单元” | 不写 HTTP、不直接碰状态、不绕过工具 |
+| **L3 Tool Plane** | `backend/app/tools/` | Agent 唯一能看到的动作面：schema、白名单、权限、外部适配 | 不直接改状态；写操作必须转给 L2 |
+| **L2 Command Plane** | `backend/app/commands/` | 把“意图”变成可校验、可回读、可补偿的事务 | 不理解自然语言，不调用 LLM |
+| **L1 Kernel** | `backend/app/kernel/` | 维护虚拟世界：时钟、状态、事件、到达、会话、储能、异常 | 不调用 LLM，不做 UI，不做权限 |
+| **L0 World** | `backend/app/config.py`、`backend/app/models/` | 物理/业务模型与参数：光伏、储能、车辆、负荷、LP | 不产生事件，不做决策 |
 
-异常 ID 用计数器，同种子事件流完全可复现。**当前是注入式，不是检测式**。
+### L0：World / 物理与业务模型
 
-## 命令、工具、Harness
+- 站级参数：200 kWp 光伏、2×215 kWh 储能、6×120 kW 直流桩、800 kVA 箱变
+- 分时电价、车型库、到达率曲线、光伏温度系数
+- 日前 LP（96 段 × 15 min）
+- 只提供公式、参数、数据；不持有运行状态
 
-### 命令（3 个）
+**定义：世界的“物理定律和业务规则”。**
+
+### L1：Kernel / 孪生内核
+
+- 虚拟时钟 `t_virtual`、倍速、暂停、7 日时间窗
+- 非齐次泊松到达、需求因子、拥挤反馈、三层护栏
+- 充电会话：requested → started → plugged → completed/aborted → ended
+- 储能 SOC/功率/温度、光伏、关口平衡
+- 异常/故障注入（当前是测试夹具，不是检测器）
+- SQLite `event_log`：append-only、单调 seq、一个 step 一个事务
+- EventBus/SSE：提交成功后才推送
+- Runner：墙钟 200ms 一步，按倍速推进
+
+**定义：维护“世界现在是什么”，并把它变成不可变事件。**
+
+### L2：Command Plane / 命令层
+
+命令是**写世界的唯一合法意图**：
 
 | 动作 | 作用 |
 |---|---|
-| `set_bess_power` | 储能短期功率覆盖（正放/负充，60–3600 s） |
+| `set_bess_power` | 储能短期功率覆盖（正放/负充，60–3600s） |
 | `clear_bess_override` | 清除覆盖，回自动调度 |
 | `set_charger_limit` | 单桩功率上限 0–120 kW |
 
-生命周期：`requested → validated → applied → verified`，失败走 `rejected` 或 `compensated`。
-支持幂等键、回读校验、不一致回滚；Agent 写命令必须有 `approved_by`。
+生命周期：
 
-### 工具（10 个）
+```text
+requested → validated → applied → verified
+                    ↘ rejected
+                    ↘ compensated（回读不一致）
+```
 
-读：`read_state`、`read_series`、`list_events`、`get_metrics`、`read_anomalies`、`solve_plan`
-写：`set_bess_power`、`set_charger_limit`、`clear_bess_override`
-外部：`notify_maintenance`
+特性：
 
-详见 [docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)。
+- JSON Schema + 业务校验双层校验
+- 幂等键；重复请求不重复执行
+- 应用后回读快照；不一致自动补偿
+- Agent 发起的命令必须有 `approved_by`
+- 每个阶段都写 `command.*` 事件
 
-### Harness
+**定义：把“想做什么”变成“可验证地做了什么”。**
 
-- 一次会话：`observe → model.chat → tool_calls → 授权/执行 → tool result → 最终文本`
-- `DeepSeekAdapter`（OpenAI 兼容 function calling）+ `PolicyModel` 离线兜底
-- 自动异常默认用 `PolicyModel`（0 token）；手动巡检用 `DeepSeekAdapter`
-- 权限门：读自动；写/外部未授权返回 `needs_approval`
-- trace：`backend/data/traces/{session_id}.json`
-- watcher：每 2 秒看 `anomaly.raised`，自动开 **PolicyModel** 会话；到 7 日窗口自动停止
-- 暂停：时钟、watcher、进行中的 Agent 会话一起冻结；恢复后会话从安全点继续。暂停期间新的 Agent/命令/场景请求返回 409
+### L3：Tool Plane / 工具层
 
-### Agent Console（顶栏 Agent 按钮）
+Agent 只能通过工具行动。工具是白名单 + JSON Schema + 权限声明。
 
-- 顶栏显示当前模型（`deepseek-flash` / `policy:offline`）和 AUTO/MANUAL
-- 顶栏显示“第 X / 7 天”，到期显示“7 日仿真已结束”
-- 会话列表 + 巡检指令 + "巡检"按钮
-- **Token 用量面板**：总 / 本次 / 自动 / 手动 / 会话数
-- **自动/人工审批切换**：点元信息里的 `自动授权` / `人工审批`
-- 步骤时间线、工具卡（参数/结果/耗时）、trace JSON
-- `needs_approval` 时出现批准/拒绝卡片，逐条授权
+10 个工具：
+
+| 类型 | 工具 |
+|---|---|
+| 读 | `read_state`、`read_series`、`list_events`、`get_metrics`、`read_anomalies`、`solve_plan` |
+| 写 | `set_bess_power`、`set_charger_limit`、`clear_bess_override` |
+| 外部 | `notify_maintenance` |
+
+权限：
+
+- `read`：自动执行
+- `write` / `external`：默认需要授权；`AGENT_AUTO_APPROVE=1` 时可自动批准
+
+外部工具由 `NotificationProvider` 执行：
+
+```text
+钉钉群机器人 → 通用 MAINTENANCE_WEBHOOK_URL → 模拟
+```
+
+**定义：Agent 能“看见/操作”的全部世界接口。**
+
+### L4：Agent Harness / 智能体运行时
+
+- `AgentSession`：一次工作单元，含 trigger、model、steps、pending、usage、final
+- `Context`：站级摘要 + 异常 + 工具 schema；不塞整库
+- `ModelAdapter`：`DeepSeekAdapter` / `PolicyModel`
+- `Permission`：读自动；写/外部进入 `needs_approval`
+- `Loop`：model.chat → tool_calls → 授权/执行 → tool result → 最终文本
+- `Trace`：每步模型输出、工具参数/结果、耗时、usage、审批
+- `Watcher`：监听 `anomaly.raised`，自动开 PolicyModel 会话
+- 暂停检查点：时钟暂停时，会话在安全点进入 `paused`，不调用工具/不发通知
+
+模型分工：
+
+```text
+自动异常 → PolicyModel（0 token，固定预案）
+手动巡检 → DeepSeek（按需，可解释/可总结）
+LLM 失败 → PolicyModel 兜底
+```
+
+**定义：让 Agent 有记忆、有预算、有权限、有证据地完成一次任务。**
+
+### L5：Surface / 交互面
+
+- 3D 场景：光伏车棚、储能、6 个充电桩、车辆、功率曲线
+- KPI + 事件流 + 排队 + 告警
+- Agent Console：Session、工具卡、审批卡、trace、Token 面板、自动/人工切换
 - 场景按钮：储能过温 / 桩故障 / 关口越限
-- 工具卡里的 `DC-0x` / `BESS-01` / `PV-01` / `TR-01` 可点击，3D 相机聚焦并高亮
-- 左侧“排队”面板有 **插单** 按钮；插单车进队首并标“插”
+- 设备点击：`DC-0x` / `BESS-01` / `PV-01` / `TR-01` → 3D 相机聚焦
+- 排队“插单”：队首优先 + 事件/指标
+- 日报 PDF：`GET /api/report/daily.pdf`
+- REST/SSE/CLI
 
-### 指标与日报
+**定义：人和系统之间的投影层，不持有事实。**
 
-- `GET /api/metrics?day=YYYY-MM-DD`：从 event_log 重算完成率、利用率、平均等待/延期、插单、异常、电量/电费
-- 顶栏 **日报 PDF**：下载当前仿真日单页报告（Edge headless 渲染）
-- 报告包含 KPIs、能量成本、Agent token 用量、最近会话、active 异常
+### 横切关注点
 
-## 接口
+| 关注点 | 实现 |
+|---|---|
+| 事件溯源 | `event_log` + 单调 seq + SSE 续传 |
+| 审计 | `agent.*` / `command.*` / `notification.sent` + trace JSON |
+| 权限 | 工具权限 + 命令层 `approved_by` 二次校验 |
+| 成本 | 自动 PolicyModel 0 token；Token 面板 |
+| 可复现 | 全局 seed、计数器 ID、同一 seed 事件流一致 |
+| 降级 | 无 key / 无网络 / 无钉钉 → PolicyModel / 模拟 |
+
+---
+
+## 4. 核心机制
+
+### 4.1 事件是事实
+
+- `event_log(seq, t_virtual, t_wall, type, subject, payload, mode)` 只追加
+- 一个 `step()` = 一个 SQLite 事务
+- 提交成功后才 `bus.publish`，页面不会先看到“未提交的世界”
+- 单步失败：回滚 → 写 `kernel.error` → 抛出；runner 继续
+- SSE 支持 `Last-Event-ID` 续传
+
+事件类型覆盖：时钟、车辆、会话、设备、命令、Agent、通知、异常、快照、7 日收口。
+
+### 4.2 命令是意图
+
+Agent 不直接改 `BESS.override_kw` 或 `Charger.limit_kw`：
+
+```text
+Agent → Tool → Command → CommandExecutor → Kernel
+```
+
+执行器负责：
+
+- schema / 业务校验
+- 幂等
+- 应用
+- 回读快照
+- 不一致补偿
+- 事件
+
+这样“模型说它做了”变成“系统证明它做了”。
+
+### 4.3 工具是动作面
+
+- 白名单：不在 `ToolRegistry` 里的工具不能调用
+- JSON Schema：参数类型/范围在模型之外再校验一次
+- 权限：`read` / `write` / `external`
+- 外部通知：钉钉加签、失败模拟、`notification.sent` 事件
+
+### 4.4 Session 是工作单元
+
+一次 Session 包含：
+
+```text
+trigger / actor / model / steps / pending / usage / final / trace
+```
+
+所有工具调用、审批、命令、通知都挂在 Session 上。  
+Session 是可审计、可授权、可回放的，不是“聊天记录”。
+
+### 4.5 PolicyModel 与 DeepSeek
+
+| 场景 | 模型 | token |
+|---|---|---|
+| 自动异常 | PolicyModel | **0** |
+| 手动巡检/解释 | DeepSeek `deepseek-flash` | 按调用 |
+| LLM 超时/无 key | PolicyModel | 0 |
+
+PolicyModel 是确定性的“预案执行器”，DeepSeek 是“解释/诊断器”。  
+这样既保留 AI 能力，又不会让后台异常持续烧 token。
+
+### 4.6 暂停与 7 日窗口
+
+暂停：
+
+- runner 停止 step
+- watcher 不再读取/新建异常会话
+- 进行中的会话在安全点进入 `paused`，不再调用工具/发通知
+- 写 `agent.paused` / `agent.resumed`
+- 暂停期间新的 Agent/命令/场景/插单请求返回 409
+- 继续后从暂停点恢复
+
+7 日窗口：
+
+- 到 `2026-11-17 05:30` 自动暂停
+- 写 `kernel.horizon_reached`
+- runner / watcher 停止
+- 重启后从第 1 天重新开始
+
+### 4.7 通知
+
+```text
+notify_maintenance
+  → NotificationProvider
+      → 钉钉群机器人（真消息，支持加签）
+      → 通用 MAINTENANCE_WEBHOOK_URL
+      → 模拟工单
+  → notification.sent（channel/provider/status/simulated/error）
+```
+
+钉钉消息包含：级别、设备、虚拟时间、异常 ID、详情、PVSC-Agent 来源。  
+未配置时模拟；失败不静默；**没有电话功能**。
+
+### 4.8 指标与日报
+
+`GET /api/metrics?day=` 从 `event_log` / session 事件重算：
+
+- 完成率、完成/开始/中止/active
+- 平均等待、平均充电、平均延期
+- 设备利用率（时长口径）
+- 最大排队、当前排队
+- 插单次数、插单车平均等待
+- 异常 raised / active
+- EV 电量、光伏电量、电费、峰值需量、储能 SOC
+
+`GET /api/report/daily.pdf` 用 Edge headless 渲染单页 A4：
+
+- KPI 网格
+- 能量与成本
+- Agent token 用量
+- 最近会话
+- active 异常
+
+---
+
+## 5. 功能清单
+
+### 5.1 内核
+
+- [x] 虚拟时钟、倍速、暂停、7 日窗口
+- [x] 非齐次泊松到达 + 需求因子 + 拥挤反馈
+- [x] 10 分钟/小时/队列容量护栏
+- [x] 充电会话全生命周期
+- [x] 光伏、储能、关口功率平衡
+- [x] 4 类异常注入：桩故障、储能过温、光伏骤降、关口越限
+- [x] SQLite 事件流 + SSE + 续传
+- [x] 可复现：同 seed 事件流一致
+
+### 5.2 命令 / 工具
+
+- [x] 3 个写命令
+- [x] 校验、幂等、回读、补偿
+- [x] 10 个工具
+- [x] 读写/外部权限
+- [x] 钉钉真消息 + 模拟兜底
+
+### 5.3 Agent Harness
+
+- [x] Session / Context / Model / Permission / Loop / Trace
+- [x] DeepSeek function calling
+- [x] PolicyModel 离线兜底
+- [x] 自动异常 PolicyModel（0 token）
+- [x] 手动巡检 DeepSeek
+- [x] 人工审批 / 自动授权切换
+- [x] 暂停冻结会话
+- [x] Token 用量汇总
+- [x] Watcher 去重 / 7 日停止
+
+### 5.4 交互面
+
+- [x] 3D 场景 + 设备聚焦
+- [x] KPI / 功率曲线 / 事件流 / 排队 / 告警
+- [x] Agent Console：会话、工具卡、审批卡、trace
+- [x] Token 面板
+- [x] 场景按钮：过温 / 桩故障 / 关口越限
+- [x] 排队插单按钮
+- [x] 日报 PDF 按钮
+- [x] 自动/人工审批切换
+- [x] 暂停时显示“已暂停”会话状态
+
+### 5.5 指标 / 报告
+
+- [x] `/api/metrics`
+- [x] `/api/report/daily.pdf`
+- [x] 插单埋点（inserted/priority 事件）
+- [x] 平均延期（ETA vs 实际）
+- [x] 事件/会话/trace 证据
+
+---
+
+## 6. 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/health` | 存活、虚拟时间、seq、模型名 |
+| GET | `/api/health` | 存活、虚拟时间、seq、模型名、7 日终点 |
 | GET | `/api/kernel/state` | 全量快照（`/api/state` 兼容） |
 | GET | `/api/kernel/events?since=&limit=` | 增量事件 |
 | GET | `/api/kernel/stream` | SSE（`/api/stream` 兼容） |
 | GET | `/api/series?metrics=...` | 从快照组曲线 |
-| POST | `/api/kernel/speed` / `pause` | 倍速 / 暂停 |
-| GET | `/api/agent/config` | 模型、key 可用性、auto 配置 |
-| GET | `/api/agent/usage` | Token 用量汇总（总/本次/自动/手动） |
-| POST | `/api/agent/mode` | 切换自动授权 / 人工审批 |
-| GET | `/api/agent/tools` | 工具 schema |
-| POST | `/api/agent/run` | 手动触发会话 |
-| POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
-| GET | `/api/agent/sessions` | 会话摘要 |
+| POST | `/api/kernel/speed` / `pause` | 倍速 / 暂停（暂停同时冻结 Agent） |
+| POST | `/api/kernel/queue/insert` | 插单到队首 |
 | GET | `/api/metrics?day=` | 当天指标 |
 | GET | `/api/report/daily.pdf` | 当天 PDF 日报 |
-| POST | `/api/kernel/queue/insert` | 插单到队首 |
-| POST | `/api/commands` | 运维直接下发命令 |
+| GET | `/api/agent/config` | 模型、key、auto 配置 |
+| GET | `/api/agent/tools` | 10 个工具 schema |
+| GET | `/api/agent/sessions` | 最近会话（含自动/手动） |
+| GET | `/api/agent/sessions/{id}` | 完整会话/trace |
+| POST | `/api/agent/run` | 手动触发会话 |
+| POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
+| POST | `/api/agent/mode` | 自动授权 / 人工审批 |
+| GET | `/api/agent/usage` | Token 总/今日/本次/自动/手动 |
+| POST | `/api/commands` | 运维直接命令 |
 | POST | `/api/scenario/anomaly` | 注入异常（演示/验证） |
 | GET | `/api/plan` | 日前 LP |
 
-## 自检
+---
+
+## 7. 自检与证据
 
 ```powershell
 cd backend
-python tools/kernel_check.py    # 7 天事件流/到达/异常/可复现/压力
-python tools/agent_check.py     # 命令/工具/权限/异常处置/trace/LLM 兜底
-python -m app.harness.cli --prompt "请检查当前运行状态" --auto-approve
+
+# 7 天事件流、到达、异常、可复现、压力
+python tools/kernel_check.py
+
+# 命令、工具、权限、异常处置、trace、LLM 兜底
+python tools/agent_check.py
+
+# 钉钉联调
+python tools/notify_check.py --dingtalk
 ```
 
-证据：[docs/kernel-check.txt](docs/kernel-check.txt)、[docs/agent-check.txt](docs/agent-check.txt)。
+证据：
 
-## 目录
+- [docs/kernel-check.txt](docs/kernel-check.txt)
+- [docs/agent-check.txt](docs/agent-check.txt)
+- [docs/kernel-live.png](docs/kernel-live.png)
+- [docs/agent-console.png](docs/agent-console.png)
+- [docs/agent-approval.png](docs/agent-approval.png)
 
-```
+当前自检结果：`kernel_check` / `agent_check` 均 ALL PASS。
+
+---
+
+## 8. 目录
+
+```text
 PVSC-Agent/
+├─ README.md
 ├─ ARCHITECTURE.md
 ├─ CHANGELOG.md
 ├─ start.cmd / start.ps1
+├─ .env.example
 ├─ backend/
 │  ├─ app/
-│  │  ├─ config.py            站级参数、内核/Agent 参数
-│  │  ├─ main.py              API（kernel + agent + commands + 静态托管）
-│  │  ├─ kernel/             时钟/事件/到达/异常/仿真/SSE
-│  │  ├─ commands/           schema、执行器、回读、补偿
-│  │  ├─ tools/              注册表、内置工具、钉钉通知
-│  │  ├─ harness/            session/model/policy/permission/trace/watcher
-│  │  └─ models/lp_plan.py   继承的日前 LP
-│  ├─ tools/                 kernel_check.py / agent_check.py
-│  ├─ data/                  kernel.db、traces（gitignore）
+│  │  ├─ config.py              站级参数、内核/Agent 参数
+│  │  ├─ env.py                 .env 加载
+│  │  ├─ main.py                API / SSE / 静态托管
+│  │  ├─ metrics.py             指标重算
+│  │  ├─ report.py              日报 HTML/PDF
+│  │  ├─ usage.py               Token 汇总
+│  │  ├─ kernel/
+│  │  │  ├─ events.py           事件类型与 Event
+│  │  │  ├─ store.py            SQLite append-only
+│  │  │  ├─ bus.py              SSE 扇出
+│  │  │  ├─ runner.py           200ms 实时运行器
+│  │  │  ├─ simulator.py        世界演进
+│  │  │  ├─ state.py            Vehicle/Session/Charger/Bess
+│  │  │  ├─ arrivals.py         非齐次泊松
+│  │  │  ├─ anomalies.py        异常/故障注入
+│  │  │  └─ random.py           独立随机流
+│  │  ├─ commands/              schema + executor
+│  │  ├─ tools/                 registry + builtin + provider
+│  │  ├─ harness/               session/model/policy/permission/loop/trace/watcher
+│  │  └─ models/lp_plan.py      日前 LP
+│  ├─ tools/                    kernel_check / agent_check / notify_check
+│  ├─ data/                     kernel.db、traces（gitignore）
 │  └─ requirements.txt
-├─ frontend/                 继承的 3D 与面板
-└─ docs/                     01 成果、02 命令/工具/Harness、截图、自检
+├─ frontend/                     3D / KPI / 事件流 / Agent Console
+└─ docs/                         进度、命令/工具/Harness、截图、自检
 ```
 
-## 下一步
+---
 
-1. Agent Console 细节：会话筛选、trace 回放、工具卡直接重跑
-2. 五场景脚本 + P95/Soak + 证据包
-3. 异常检测 `anomaly.detected` + ack/close
-4. Q2–Q4：随机规划、滚动修正、实时电价
-5. 每日 token 预算 / 超预算自动降级
+## 9. 当前边界
 
-## 待定
+需要诚实说明：
 
-- 答辩时间
-- 对象保留充电站 3D，还是换成论文的小区微网
-- 是否要给手动巡检加一个“解释这次自动处置”的快捷入口
+1. **异常仍是注入式**：当前 `AnomalyEngine` 是故障测试夹具，不是遥测检测器；检测器（telemetry + residual/阈值）是下一步。
+2. **Session 在内存**：进程重启后会话列表清空；trace 文件保留。
+3. **没有认证/角色**：命令层会挡非法参数，但没有 operator/viewer/agent 账号体系。
+4. **没有 P95/Soak**：指标 API 有业务指标，但还没有 API 延迟压测和长时间稳定性报告。
+5. **没有 Q2–Q4**：只有 Q1 日前 LP；随机规划、滚动修正、实时电价未接。
+6. **没有真实遥测**：目前是仿真内核；真实 OCPP/Modbus/MQTT 接入未做。
+7. **只做钉钉通知**：电话功能已移除，避免“看起来能打但实际没有”。
+8. **PDF 依赖 Edge**：机器没有 Edge 时日报接口返回 503。
+
+这些边界不影响当前“Agent 中心 + tools/harness + 事件溯源 + 命令回读”的演示，但不应在报告里过度宣称。
+
+---
+
+## 10. 下一步
+
+1. **检测式异常**：telemetry 表 + 规则/残差检测 + `anomaly.detected`，注入只作为 Ground Truth
+2. **五场景脚本 + P95/Soak + 证据包**
+3. **认证/角色**：operator / viewer / agent
+4. **Session 持久化 + trace 回放**
+5. **Q2–Q4**：随机规划、滚动修正、实时电价
+6. **真实遥测**：OCPP / Modbus / MQTT
+
+---
+
+## 11. 一句话总结
+
+> **这是一个以 Agent 为决策中心、以事件为事实、以命令为动作、以 trace 为证据的数字孪生系统；3D 和网页只是它的观察面。**
