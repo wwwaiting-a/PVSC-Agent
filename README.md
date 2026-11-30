@@ -4,7 +4,7 @@
 
 > 事件是事实，命令是意图，工具是动作面，Session 是工作单元，Trace 是证据，页面是投影。
 
-- 当前版本：`0.6.2`
+- 当前版本：`0.7.0`
 - 运行地址：<http://127.0.0.1:8000>
 - 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 - 车辆建模：[docs/vehicles.md](docs/vehicles.md) / [Word 文档](docs/PVSC-Agent-车辆建模.docx)
@@ -49,6 +49,14 @@ AGENT_AUTO_APPROVE=1
 AGENT_AUTO_ENGINE=policy
 SIM_HORIZON_DAYS=7
 
+# 可选：Jev 快速决策层
+# JEV_ENABLED=1
+# JEV_API_KEY=
+# JEV_BASE_URL=https://api.typesafe.ai/v1
+# JEV_MODEL=jev-latest
+# JEV_TIMEOUT_S=1.5
+# JEV_MIN_CONFIDENCE=0.60
+
 DINGTALK_WEBHOOK=
 DINGTALK_SECRET=
 ```
@@ -64,6 +72,9 @@ DINGTALK_SECRET=
 | `AGENT_AUTO_ENGINE` | `policy` | 自动异常走 PolicyModel（0 token）或 LLM |
 | `SIM_HORIZON_DAYS` | `7` | 仿真时间窗（虚拟日） |
 | `SIM_ANOMALY_PER_DAY` | `6.0` | 随机异常期望条数/天；验证时设为 0 |
+| `JEV_ENABLED` | `0` | 是否启用 Jev 快速决策层 |
+| `JEV_API_KEY` | 空 | Jev API Key；为空时自动退回 PolicyModel |
+| `JEV_MIN_CONFIDENCE` | `0.60` | 低于该置信度不采用 Jev 策略 |
 | `DINGTALK_WEBHOOK` | 空 | 钉钉群机器人；为空则模拟 |
 | `DINGTALK_SECRET` | 空 | 钉钉加签密钥 |
 | `KERNEL_DB` | `backend/data/kernel.db` | SQLite 路径 |
@@ -319,9 +330,10 @@ requested → validated → applied → verified
 - `AgentSession`：一次工作单元，含 trigger、model、steps、pending、usage、final、trace
 - `Context`：站级摘要 + 检测异常 + 工具 schema；不塞整库
 - `ModelAdapter`：`DeepSeekAdapter` / `PolicyModel`
+- `JevClient`（可选）：在有界策略里做快速选择；失败/低置信度自动退回 PolicyModel
 - `Permission`：读自动；写/外部进入 `needs_approval`
 - `Loop`：model.chat → tool_calls → 授权/执行 → tool result → 最终文本
-- `Trace`：每步模型输出、工具参数/结果、耗时、usage、审批
+- `Trace`：每步模型输出、工具参数/结果、耗时、usage、审批、Jev 决策
 - `Watcher`：监听 `anomaly.detected`，自动开 PolicyModel 会话
 - 暂停检查点：时钟暂停时，会话在安全点进入 `paused`，不调用工具/不发通知
 - Session 持久化：状态变化写入 SQLite `agent_sessions`
@@ -329,10 +341,12 @@ requested → validated → applied → verified
 **模型分工**：
 
 ```text
-自动异常 → PolicyModel（0 token，固定预案）
+自动异常 → Jev（可选，快速有界策略）→ PolicyModel（0 token，硬约束/兜底）
 手动巡检 → DeepSeek（按需，可解释/可总结）
-LLM 失败 → PolicyModel 兜底
+LLM 失败 / Jev 超时 → PolicyModel 兜底
 ```
+
+**Jev 快速决策层（可选）**：`JevClient` 只回答 `notify_only / derate_bess / shave_peak / monitor` 这类有界策略，不生成文本，也不直接写命令。置信度不足、超时、返回未知策略或 `needs_human=true` 时，自动退回 PolicyModel；写操作仍经过 L2 的校验、授权、回读和补偿。启用方式见 `.env.example` 的 `JEV_*`。Jev 会把压缩后的站级状态发送到外部 API，真实项目需要脱敏或改用本地模型。
 
 **定义：让 Agent 有记忆、有预算、有权限、有证据地完成一次任务。**
 
@@ -513,6 +527,9 @@ python tools/kernel_check.py
 
 # 命令、工具、权限、异常处置、trace、LLM 兜底
 python tools/agent_check.py
+
+# Jev 策略选择、缓存、低置信度与 needs_human 兜底
+python tools/jev_check.py
 
 # 检测服务：遥测 -> anomaly.detected
 python tools/detection_check.py

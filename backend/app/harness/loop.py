@@ -192,6 +192,7 @@ class AgentHarness:
                 "text": (reply.text or "")[:500],
                 "tool_calls": [{"name": c.name, "args": c.args} for c in reply.tool_calls],
                 "usage": reply.usage,
+                "meta": getattr(reply, "meta", {}) or {},
                 "ms": ms,
             })
             self._emit("agent.step", {
@@ -199,6 +200,7 @@ class AgentHarness:
                 "n": model_turns,
                 "model": session.model,
                 "tool_calls": [c.name for c in reply.tool_calls],
+                "meta": getattr(reply, "meta", {}) or {},
                 "ms": ms,
                 "usage": reply.usage,
             })

@@ -171,6 +171,16 @@ AGENT = {
     "trace_dir": "data/traces",
 }
 
+# Jev（TypeSafe System One）快速决策层：只做有界策略选择，不生成文本。
+# 默认关闭；设置 JEV_ENABLED=1 且配置 JEV_API_KEY 后才启用。
+JEV = {
+    "enabled": os.getenv("JEV_ENABLED", "0").strip().lower() in ("1", "true", "yes"),
+    "base_url": os.getenv("JEV_BASE_URL", "https://api.typesafe.ai/v1"),
+    "model": os.getenv("JEV_MODEL", "jev-latest"),
+    "timeout_s": float(os.getenv("JEV_TIMEOUT_S", "1.5")),
+    "min_confidence": float(os.getenv("JEV_MIN_CONFIDENCE", "0.60")),
+}
+
 
 def vehicle_by_code(code: str) -> dict:
     for v in VEHICLES:

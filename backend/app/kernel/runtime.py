@@ -26,6 +26,7 @@ class Runtime:
     auto_approve: bool = False
     auto_run: bool = False
     auto_engine: str = "policy"
+    jev: object | None = None
 
 
 rt = Runtime()

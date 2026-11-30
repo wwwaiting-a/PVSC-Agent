@@ -31,7 +31,9 @@ from starlette.background import BackgroundTask
 from .commands import Command, CommandExecutor
 from .config import AGENT, STATION, VEHICLES
 from .detection import DetectionService
-from .harness import AgentHarness, AnomalyWatcher, DeepSeekAdapter, PolicyModel
+from .harness import (
+    AgentHarness, AnomalyWatcher, DeepSeekAdapter, JevClient, PolicyModel,
+)
 from .kernel.bus import EventBus
 from .kernel.events import EVENT_TYPES
 from .kernel.runner import KernelRuntime
@@ -74,7 +76,7 @@ async def lifespan(app: FastAPI):
     tools = ToolRegistry()
     TwinTools(sim, store, commands, provider).register(tools)
 
-    policy = PolicyModel(sim)
+    policy = PolicyModel(sim, jev=JevClient())
     ds = DeepSeekAdapter()
     model = ds if ds.available else policy
     max_steps = int(os.getenv("AGENT_MAX_STEPS", str(AGENT["max_steps"])))
@@ -94,6 +96,7 @@ async def lifespan(app: FastAPI):
     rt.harness, rt.auto_harness = harness, auto_harness
     rt.watcher, rt.auto_approve = watcher, auto_approve
     rt.auto_engine, rt.auto_run = auto_engine, auto_run
+    rt.jev = policy.jev
 
     runner.start()
     detector.start()
@@ -114,7 +117,7 @@ async def lifespan(app: FastAPI):
         store.close()
 
 
-app = FastAPI(title="PVSC-Agent", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="PVSC-Agent", version="0.7.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -370,6 +373,7 @@ def agent_config() -> dict:
         "auto_engine": rt.auto_engine,
         "max_steps": rt.harness.max_steps,
         "tools": rt.tools.names(),
+        "jev": rt.jev.status() if getattr(rt.jev, "status", None) else None,
         "maintenance_webhook": bool(rt.provider.maintenance_url),
         "dingtalk_webhook": bool(rt.provider.dingtalk_url),
     }

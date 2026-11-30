@@ -1,0 +1,201 @@
+"""Jev 快速决策适配器。
+
+Jev（TypeSafe System One）不做自然语言生成，只在给定选项里返回
+choice / score / 置信度。这里把它限制在“策略选择”这一层：
+
+* 它选择 notify_only / derate_bess / shave_peak / monitor 等策略；
+* 具体命令参数仍由 PolicyModel 映射；
+* 命令仍经过 CommandExecutor 校验、回读和补偿；
+* Jev 不可用或置信度不足时，完全退回原有 PolicyModel。
+
+这个文件不依赖 Jev 在线可用；没有 key 时 available=False。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass, field
+
+import httpx
+
+from ..config import JEV
+
+
+class JevError(RuntimeError):
+    pass
+
+
+@dataclass(slots=True)
+class JevDecision:
+    strategy: str
+    confidence: float
+    severity: int | None
+    needs_human: bool
+    latency_ms: float
+    model: str
+    raw: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {
+            "strategy": self.strategy,
+            "confidence": round(self.confidence, 4),
+            "severity": self.severity,
+            "needs_human": self.needs_human,
+            "latency_ms": self.latency_ms,
+            "model": self.model,
+        }
+
+
+class JevClient:
+    """最小客户端：只实现 /systemone 的结构化判断。"""
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        model: str | None = None,
+        timeout: float | None = None,
+        enabled: bool | None = None,
+    ) -> None:
+        if api_key is None:
+            self.api_key = os.getenv("JEV_API_KEY", "").strip()
+        else:
+            self.api_key = api_key.strip()
+        self.base_url = (base_url or os.getenv("JEV_BASE_URL", "")
+                         or str(JEV["base_url"])).rstrip("/")
+        self.model = model or os.getenv("JEV_MODEL", str(JEV["model"]))
+        self.timeout = float(timeout if timeout is not None else JEV["timeout_s"])
+        self.enabled = bool(JEV["enabled"] if enabled is None else enabled)
+        self.name = f"jev:{self.model}"
+
+    @property
+    def available(self) -> bool:
+        return self.enabled and bool(self.api_key)
+
+    def status(self) -> dict:
+        return {
+            "enabled": self.enabled,
+            "available": self.available,
+            "model": self.model,
+            "base_url": self.base_url,
+            "timeout_s": self.timeout,
+            "min_confidence": float(JEV["min_confidence"]),
+        }
+
+    async def decide(self, state: str, *, kind: str,
+                     strategies: list[str]) -> JevDecision:
+        if not self.available:
+            raise JevError("JEV 未启用或缺少 JEV_API_KEY")
+        questions = {
+            "strategy": {"type": "choice", "options": strategies},
+            "severity": {"type": "score", "levels": 5},
+            "needs_human": {"type": "noul"},
+        }
+        payload = {"model": self.model, "state": state, "questions": questions}
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        url = f"{self.base_url}/systemone"
+        t0 = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.post(url, json=payload, headers=headers)
+        except Exception as exc:
+            raise JevError(f"Jev 请求失败: {type(exc).__name__}: {exc}") from exc
+        latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+        if resp.status_code >= 400:
+            raise JevError(f"Jev HTTP {resp.status_code}: {resp.text[:300]}")
+        try:
+            data = resp.json()
+        except Exception as exc:
+            raise JevError(f"Jev 响应不是 JSON: {exc}") from exc
+
+        strategy = self._extract_choice(data, "strategy")
+        if strategy not in strategies:
+            raise JevError(f"Jev 返回未知策略: {strategy}")
+        confidence = self._extract_confidence(data, "strategy")
+        severity = self._extract_score(data, "severity")
+        needs_human = self._extract_bool(data, "needs_human")
+        return JevDecision(
+            strategy=strategy,
+            confidence=confidence,
+            severity=severity,
+            needs_human=needs_human,
+            latency_ms=latency_ms,
+            model=self.model,
+            raw=data,
+        )
+
+    # ------------------------------------------------------------------
+    # 响应解析：兼容单问题对象和 results/questions 包装
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _question(data: dict, key: str) -> dict:
+        if not isinstance(data, dict):
+            return {}
+        candidates = [
+            data.get(key),
+            (data.get("results") or {}).get(key) if isinstance(data.get("results"), dict) else None,
+            (data.get("questions") or {}).get(key) if isinstance(data.get("questions"), dict) else None,
+            (data.get("data") or {}).get(key) if isinstance(data.get("data"), dict) else None,
+            (data.get("choices") or {}).get(key) if isinstance(data.get("choices"), dict) else None,
+        ]
+        for item in candidates:
+            if isinstance(item, dict):
+                return item
+        return {}
+
+    @classmethod
+    def _extract_choice(cls, data: dict, key: str) -> str:
+        q = cls._question(data, key)
+        for field in ("choice", "value", "selected", "label"):
+            value = q.get(field)
+            if isinstance(value, str) and value:
+                return value
+        value = data.get(key) if isinstance(data, dict) else None
+        return value if isinstance(value, str) else ""
+
+    @classmethod
+    def _extract_confidence(cls, data: dict, key: str) -> float:
+        q = cls._question(data, key)
+        for field in ("confidence", "score", "probability", "prob"):
+            value = q.get(field)
+            if isinstance(value, (int, float)):
+                return max(0.0, min(1.0, float(value)))
+        value = data.get("confidence") if isinstance(data, dict) else None
+        return max(0.0, min(1.0, float(value))) if isinstance(value, (int, float)) else 0.0
+
+    @classmethod
+    def _extract_score(cls, data: dict, key: str) -> int | None:
+        q = cls._question(data, key)
+        for field in ("score", "value", "level", "label"):
+            value = q.get(field)
+            if isinstance(value, (int, float)):
+                return int(value)
+            if isinstance(value, str) and value.isdigit():
+                return int(value)
+        value = data.get("score") if isinstance(data, dict) else None
+        return int(value) if isinstance(value, (int, float)) else None
+
+    @classmethod
+    def _extract_bool(cls, data: dict, key: str) -> bool:
+        q = cls._question(data, key)
+        for field in ("value", "boolean", "bool", "choice"):
+            value = q.get(field)
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, int) and value in (0, 1):
+                return bool(value)
+            if isinstance(value, str):
+                if value.lower() in ("true", "yes", "1"):
+                    return True
+                if value.lower() in ("false", "no", "0"):
+                    return False
+        value = data.get("needs_human") if isinstance(data, dict) else None
+        if isinstance(value, bool):
+            return value
+        return False

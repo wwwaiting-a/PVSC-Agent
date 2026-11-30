@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — 2026-11-30
+
+新增可选的 Jev 快速决策层。
+
+### 新增
+- `harness/jev.py`：`JevClient`，调用 `/systemone`，只接受有界策略选项
+- 自动异常处置：Jev 先选 `notify_only / derate_bess / shave_peak / monitor`，PolicyModel 负责参数、硬约束和兜底
+- 置信度阈值、超时、未知策略、`needs_human` 均退回或降级为仅通知
+- Trace 记录 `decision / strategy / confidence / severity / needs_human / latency_ms / model`
+- `/api/agent/config` 返回 `jev` 状态
+- `tools/jev_check.py`：离线验证策略选择、缓存、低置信度与人工兜底
+
 ## 0.6.2 — 2026-11-24
 
 补齐五场景证据与性能证据。
