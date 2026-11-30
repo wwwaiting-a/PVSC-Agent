@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.3 — 2026-11-23
+
+真实消息与真实电话。
+
+### 新增
+- 钉钉群机器人：markdown 告警、可选加签；优先于通用 webhook
+- Twilio Calls API：内联 TwiML + `Polly.Zhiyu` 中文播报，无需公网 webhook
+- 阿里云 `SingleCallByTts` 作为备选语音通道
+- `notification.sent` 增加 provider/status/error，真实/模拟可区分
+- `tools/notify_check.py`：不启动 Web 服务也能联调钉钉/电话
+- 异常处置顺序改为 `notify → set_bess_power → read_anomalies → place_call`（本地无效才升级电话）
+
+### 变更
+- `VOICE_PROVIDER` 默认 `twilio`
+- Agent Console 显示钉钉/电话通道是否已配置
+
 ## 0.3.2 — 2026-11-23
 
 接入真实 DeepSeek。
