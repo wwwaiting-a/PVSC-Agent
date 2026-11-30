@@ -171,10 +171,17 @@ export function describe(e: TwinEvent): EventLine | null {
       }
     case 'notification.sent': {
       const isCall = p.channel === 'phone'
+      const isDing = p.channel === 'dingtalk'
+      const title = isCall
+        ? `已拨打电话 ${p.to ?? ''}`
+        : isDing
+          ? '已发送钉钉告警'
+          : `已发送维修工单 ${p.ticket_id ?? ''}`
+      const provider = p.provider ? `${p.provider} · ` : ''
       return {
         tone: p.status === 'failed' ? 'bad' : 'ok',
-        title: isCall ? `已拨打电话 ${p.to ?? ''}` : `已发送维修工单 ${p.ticket_id ?? ''}`,
-        detail: `${p.status}${p.simulated ? ' · 模拟通道' : ' · webhook'}`,
+        title,
+        detail: `${provider}${p.status}${p.simulated ? ' · 模拟通道' : ' · 真实通道'}${p.error ? ` · ${p.error}` : ''}`,
       }
     }
     case 'clock.speed':

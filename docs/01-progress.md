@@ -8,7 +8,7 @@
 
 新仓库只继承旧项目的**前端界面**和**日前 LP 模型**，其余文档、证据、旧仿真内核全部舍弃。
 0.2 完成**孪生内核**：虚拟时钟、SQLite 事件流、SSE、车辆到达控制、充电会话、储能、随机异常、状态快照，并把旧前端接回实时数据。
-0.3 完成**命令层、工具层、MVP Harness**：命令校验/回读/幂等/补偿、11 个工具、DeepSeek 适配器、PolicyModel 兜底、权限门、trace、异常 watcher、维修通知与电话（模拟/webhook）。
+0.3 完成**命令层、工具层、MVP Harness**：命令校验/回读/幂等/补偿、11 个工具、DeepSeek 适配器、PolicyModel 兜底、权限门、trace、异常 watcher、钉钉真消息与 Twilio 真电话（可模拟兜底）。
 
 | 能力 | 状态 |
 |---|---|
@@ -21,7 +21,7 @@
 | 工具层（11 个工具） | ✅ 0.3 完成 |
 | Agent Harness（Session/Model/Permission/Trace） | ✅ 0.3 MVP |
 | DeepSeek / OpenAI 兼容适配 | ✅ 适配器完成；无 key 时 PolicyModel 兜底 |
-| 维修通知 / 电话 | ✅ 模拟通道 + 可选 webhook |
+| 维修通知 / 电话 | ✅ 钉钉真消息 + Twilio 真电话（可选）+ 模拟兜底 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
 | Agent Console UI | ✅ 0.3 完成（顶栏入口/会话/工具卡/审批/trace） |
 

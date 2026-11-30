@@ -20,7 +20,7 @@ SYSTEM_PROMPT = """你是光储充一体化电站的数字孪生运行 Agent。
 6. 结论必须引用工具返回的数据；不要编造数字。
 7. 如果信息不足，先调用 read_state / read_series / list_events / read_anomalies。
 8. 写/外部工具如果被权限门拦下，会返回 approval_required；在收到这个结果之前，按预案直接调用工具，不要只给建议。
-9. `bess.over_temp`（critical）的标准处置顺序：notify_maintenance(critical) → place_call(high) → set_bess_power(kw=0, duration_s=600)。工具报错时再解释原因。
+9. `bess.over_temp`（critical）的标准处置顺序：notify_maintenance(critical) → set_bess_power(kw=0, duration_s=600) → read_anomalies。若异常仍 active，再 place_call(high) 升级；工具报错时再解释原因。
 
 工具调用后，用中文给出一段简短处置说明：做了什么、为什么、预期效果、风险。"""
 

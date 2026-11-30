@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 
 from ..commands.schemas import Command
@@ -161,7 +162,7 @@ class TwinTools:
         ))
         reg.register(ToolSpec(
             name="notify_maintenance",
-            description="向运维系统发送维修工单（HTTP webhook；未配置时生成模拟工单号）。",
+            description="向运维系统发送告警：优先钉钉群机器人，其次通用 webhook；未配置时生成模拟工单号。",
             parameters={
                 "type": "object",
                 "properties": {
@@ -179,11 +180,11 @@ class TwinTools:
         ))
         reg.register(ToolSpec(
             name="place_call",
-            description="给值班人员拨打电话/发语音通知（HTTP webhook；未配置时模拟通话）。",
+            description="给值班人员拨打电话：优先 Twilio 语音（TTS），其次通用 webhook；未配置时模拟通话。",
             parameters={
                 "type": "object",
                 "properties": {
-                    "to": {"type": "string", "description": "电话号码；空则用默认值班号"},
+                    "to": {"type": "string", "description": "电话号码；空则用 OPS_PHONE"},
                     "message": {"type": "string"},
                     "urgency": {"type": "string", "enum": ["low", "normal", "high"]},
                     "device": {"type": "string"},
@@ -377,6 +378,7 @@ class TwinTools:
                          to: str | None = None, urgency: str = "high",
                          device: str = "", anomaly_id: str = "") -> dict:
         return await self.provider.place_call(
-            to=to or str(AGENT["ops_phone"]), message=message,
+            to=to or os.getenv("OPS_PHONE", "").strip() or str(AGENT["ops_phone"]),
+            message=message,
             urgency=urgency, device=device, anomaly_id=anomaly_id,
         )

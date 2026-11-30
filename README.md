@@ -25,7 +25,7 @@
 | 工具层（11 个工具） | ✅ 读写/外部工具，白名单 + schema |
 | MVP Harness（Session/Model/Permission/Trace） | ✅ 可跑 |
 | DeepSeek / OpenAI 兼容适配 | ✅ 有 key 用 LLM；无 key 走 PolicyModel |
-| 维修通知 / 电话 | ✅ 模拟通道 + 可选 webhook |
+| 维修通知 / 电话 | ✅ 钉钉真消息 + Twilio 真电话（可选）+ 模拟兜底 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
 | Agent Console UI | ✅ 顶栏入口 + 会话/工具卡/审批/trace |
 
@@ -58,6 +58,32 @@ $env:AGENT_AUTO_APPROVE="1"            # 0 = 每个写动作都要人工批准
 
 也可以复制 `.env.example` 为 `.env` 填好，直接 `.\start.cmd`。
 没有 key 也能完整运行：Harness 自动退回确定性 `PolicyModel`。
+
+### 接真实消息 / 电话
+
+```ini
+DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=...
+DINGTALK_SECRET=
+
+VOICE_PROVIDER=twilio
+TWILIO_ACCOUNT_SID=AC...
+TWILIO_AUTH_TOKEN=...
+TWILIO_FROM_NUMBER=+1...
+OPS_PHONE=+86...
+```
+
+- 钉钉群机器人：所有 warning/critical 直接发真消息；
+- Twilio 试用号：critical 且本地处置无效时拨真电话，内联 TwiML 用 `Polly.Zhiyu` 播中文；
+- Trial 只能呼叫 Twilio 控制台验证过的号码，并需开启对应地区 Voice 权限；
+- 未配置或调用失败会自动落回模拟，不会假装成功。
+
+联调：
+
+```powershell
+cd backend
+python tools/notify_check.py --dingtalk
+python tools/notify_check.py --call --to +86138...
+```
 
 ## 分层
 

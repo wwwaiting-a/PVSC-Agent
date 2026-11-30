@@ -148,15 +148,11 @@ class PolicyModel:
                     "detail": detail, "device": subject,
                     "anomaly_id": anomaly.get("id"),
                 }),
-                ("place_call", {
-                    "message": f"储能过温告警，{subject} 已降额，请立即安排检修。",
-                    "urgency": "high", "device": subject,
-                    "anomaly_id": anomaly.get("id"),
-                }),
                 ("set_bess_power", {
                     "kw": 0, "duration_s": 600,
                     "reason": "over-temp fail-safe",
                 }),
+                ("read_anomalies", {}),
             ]
         elif kind == "charger.fault":
             steps = [
@@ -186,6 +182,21 @@ class PolicyModel:
         for name, args in steps:
             if name not in used:
                 return self._reply([(name, args)])
+
+        # 本地处置后复查：异常仍在 → 升级为电话
+        if (kind == "bess.over_temp" and "read_anomalies" in used
+                and "place_call" not in used):
+            still = any(
+                a.get("kind") == "bess.over_temp"
+                for a in (snap.get("anomalies") or [])
+            )
+            if still:
+                return self._reply([("place_call", {
+                    "message": f"储能过温告警，{subject} 降额后仍未恢复，请立即处理。",
+                    "urgency": "high", "device": subject,
+                    "anomaly_id": anomaly.get("id"),
+                })])
+
         return self._final(used)
 
     def _reply(self, calls: list[tuple[str, dict]]) -> ModelReply:
