@@ -47,7 +47,15 @@ export interface TwinState {
   t_virtual: string
   mode: string
   dispatch: { mode: 'rule' | 'plan'; plan_points: number }
-  clock: { speed: number; paused: boolean }
+  clock: { speed: number; paused: boolean; ended?: boolean }
+  horizon?: {
+    days: number
+    start: string
+    end: string
+    elapsed_days: number
+    remaining_s: number
+    ended: boolean
+  }
   tariff: { period: Period; price: number; label: string }
   pv: { p: number; irradiance: number; t_module: number; kwp: number }
   bess: { soc: number; p: number; state: string; t_cell: number; cycles: number }
@@ -96,6 +104,8 @@ export interface AgentConfig {
   model: string
   model_available: boolean
   auto_approve: boolean
+  auto_run: boolean
+  auto_engine: string
   max_steps: number
   tools: string[]
   maintenance_webhook: boolean

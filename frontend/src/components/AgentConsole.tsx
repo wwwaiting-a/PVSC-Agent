@@ -168,6 +168,9 @@ export default function AgentConsole() {
           <span className={`agent-auto ${cfg?.auto_approve ? 'on' : ''}`}>
             {cfg?.auto_approve ? '自动授权' : '人工授权'}
           </span>
+          <span className={cfg?.auto_engine === 'policy' ? 'on' : ''}>
+            自动 {cfg?.auto_engine === 'policy' ? '策略' : 'LLM'}
+          </span>
           <span className={cfg?.dingtalk_webhook ? 'on' : ''}>
             钉钉 {cfg?.dingtalk_webhook ? '已接' : '模拟'}
           </span>

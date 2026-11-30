@@ -1,14 +1,16 @@
 # PVSC-Agent 当前成果与内核设计
 
-> 版本：0.3.0-harness ｜ 日期：2026-11-23
+> 版本：0.4.0-policy ｜ 日期：2026-11-23
 > 仓库：`D:\DSH Workspace\PVSC-Agent`
 > 0.3 追加：commands / tools / MVP Harness 已实现，详见 [02-commands-tools-harness.md](02-commands-tools-harness.md)。
+> 0.4 追加：自动异常改走 PolicyModel（0 token），手动巡检仍用 DeepSeek；仿真固定 7 个虚拟日，到期自动停止。
 
 ## 0. 一页速览
 
 新仓库只继承旧项目的**前端界面**和**日前 LP 模型**，其余文档、证据、旧仿真内核全部舍弃。
 0.2 完成**孪生内核**：虚拟时钟、SQLite 事件流、SSE、车辆到达控制、充电会话、储能、随机异常、状态快照，并把旧前端接回实时数据。
 0.3 完成**命令层、工具层、MVP Harness**：命令校验/回读/幂等/补偿、10 个工具、DeepSeek 适配器、PolicyModel 兜底、权限门、trace、异常 watcher、钉钉真消息（可模拟兜底）。
+0.4 完成**策略自动 + 7 日时间窗**：自动异常走 PolicyModel（0 token），手动巡检走 DeepSeek；7 个虚拟日后暂停并停止 watcher，重启从第 1 天开始。
 
 | 能力 | 状态 |
 |---|---|
@@ -20,6 +22,8 @@
 | 命令执行器（校验/回读/幂等/补偿） | ✅ 0.3 完成 |
 | 工具层（10 个工具） | ✅ 0.3 完成 |
 | Agent Harness（Session/Model/Permission/Trace） | ✅ 0.3 MVP |
+| 自动异常策略 / 手动 LLM | ✅ 0.4 完成（PolicyModel / DeepSeek） |
+| 7 日仿真时间窗 | ✅ 0.4 完成（到期暂停、停止 watcher） |
 | DeepSeek / OpenAI 兼容适配 | ✅ 适配器完成；无 key 时 PolicyModel 兜底 |
 | 运维通知 | ✅ 钉钉真消息（可选）+ 模拟兜底 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |

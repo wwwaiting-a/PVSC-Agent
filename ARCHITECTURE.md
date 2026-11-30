@@ -11,7 +11,7 @@
 | models | 🟡 只有日前 LP（Q1 站级版）；Q2–Q4 待接 |
 | commands | ✅ 0.3 已实现（校验/回读/幂等/补偿） |
 | tools | ✅ 0.3 已实现（10 个工具） |
-| harness | ✅ 0.3 MVP（Session/Model/Permission/Trace/Watcher） |
+| harness | ✅ 0.4（策略自动 + 手动 LLM） |
 | surfaces | ✅ 旧前端 + Agent Console |
 
 ## 1. 一句话
@@ -52,9 +52,18 @@
 | 环路 | 周期 | 谁在跑 | 允许 LLM？ |
 |---|---|---|---|
 | 快环 | 200 ms 实时 tick | 物理模型、状态机、功率平衡、事件落库 | **不允许** |
-| 慢环 | 事件触发 / 决策点 / 用户提问 | Harness：观察、诊断、求解、提案、授权、执行 | 允许 |
+| 慢环 | 事件触发 / 决策点 / 用户提问 | Harness：观察、诊断、求解、提案、授权、执行 | 允许（自动异常默认用 PolicyModel） |
 
 原因：LLM 的秒级延迟和不确定性不能污染 200 ms 的仿真。Agent 只在"该做决定"的时候进来。
+
+### 3.1 7 日时间窗
+
+`SIM_START = 2026-11-10 05:30`，默认 `horizon_days=7`：
+
+- 到 `2026-11-17 05:30` 自动暂停，写 `kernel.horizon_reached`；
+- runner / watcher 停止，不再自动处置或调用模型；
+- 手动 API（run/commands/scenario）返回 409；
+- 重启后 `KERNEL_RESET=1`，从第 1 天重新开始。
 
 决策点示例：
 - 每 15 虚拟分钟（日前计划/滚动修正的边界）
@@ -133,6 +142,7 @@ class ModelAdapter(Protocol):
 
 - 首选：任何 OpenAI 兼容端点（DeepSeek / OpenAI / Ollama），要求支持 function calling；不支持则用 JSON 输出 + 解析。
 - 兜底：`PolicyModel`，同一个接口，按确定性规则选择工具。**没有 API key 也能跑通完整纵切。**
+- 默认分工：自动异常 → `PolicyModel`（0 token）；手动巡检/解释 → `DeepSeekAdapter`。
 - 演示：录好的 trace 可回放，避免现场依赖网络。
 - 约束：temperature 0、JSON Schema 校验、最大步数/超时/循环检测、token 预算。
 

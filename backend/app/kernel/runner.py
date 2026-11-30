@@ -22,6 +22,9 @@ class KernelRuntime:
 
     async def run(self) -> None:
         while True:
+            if self.sim.ended:
+                print("[kernel] horizon reached; simulation stopped")
+                break
             await asyncio.sleep(self.tick_wall)
             if self.sim.paused:
                 continue
@@ -35,6 +38,9 @@ class KernelRuntime:
             # 隔几个 tick 再推会让界面时钟明显落后于事件时间。
             if self.bus.client_count:
                 self.bus.publish({"kind": "state", "data": self.sim.snapshot()})
+            if self.sim.ended:
+                print("[kernel] horizon reached; simulation stopped")
+                break
 
     def start(self) -> None:
         if self._task is None or self._task.done():

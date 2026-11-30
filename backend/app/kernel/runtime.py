@@ -20,8 +20,11 @@ class Runtime:
     tools: ToolRegistry | None = None
     provider: NotificationProvider | None = None
     harness: AgentHarness | None = None
+    auto_harness: AgentHarness | None = None
     watcher: AnomalyWatcher | None = None
     auto_approve: bool = False
+    auto_run: bool = False
+    auto_engine: str = "policy"
 
 
 rt = Runtime()

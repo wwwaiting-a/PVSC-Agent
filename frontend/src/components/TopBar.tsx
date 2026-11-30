@@ -37,16 +37,24 @@ export default function TopBar() {
   }, [])
 
   const pick = async (v: number) => {
+    if (ended) return
     setSpeed(v)
     await api.setSpeed(v)
   }
   const toggle = async () => {
+    if (ended) return
     setPaused((p) => !p)
     await api.setPaused(!paused)
   }
 
   const period = s?.tariff.period ?? 'flat'
   const price = s?.tariff.price ?? 0
+  const horizon = s?.horizon
+  const ended = Boolean(s?.clock.ended || horizon?.ended)
+  const day = Math.min(
+    horizon?.days ?? 7,
+    Math.floor(horizon?.elapsed_days ?? 0) + 1,
+  )
   const modelLabel = agentCfg
     ? agentCfg.model.startsWith('policy')
       ? 'policy'
@@ -66,12 +74,25 @@ export default function TopBar() {
         <span className={`tariff tariff-${period}`}>
           {s?.tariff.label}段 {price.toFixed(2)} 元/kWh
         </span>
+        {horizon && (
+          <span
+            className={`horizon ${ended ? 'ended' : ''}`}
+            title={`仿真窗口 ${horizon.start} → ${horizon.end}`}
+          >
+            {ended ? `${horizon.days} 日仿真已结束` : `第 ${day} / ${horizon.days} 天`}
+          </span>
+        )}
       </div>
 
       <div className="toolbar">
         <div className="speeds">
           {SPEEDS.map((v) => (
-            <button key={v} className={speed === v ? 'on' : ''} onClick={() => pick(v)}>
+            <button
+              key={v}
+              className={speed === v ? 'on' : ''}
+              onClick={() => pick(v)}
+              disabled={ended}
+            >
               {v}×
             </button>
           ))}
@@ -89,8 +110,8 @@ export default function TopBar() {
           </span>
         </button>
 
-        <button className={`pause ${paused ? 'on' : ''}`} onClick={toggle}>
-          {paused ? '继续' : '暂停'}
+        <button className={`pause ${paused ? 'on' : ''}`} onClick={toggle} disabled={ended}>
+          {ended ? '已结束' : paused ? '继续' : '暂停'}
         </button>
         <span className={`conn ${connected ? 'ok' : 'bad'}`}>
           {connected ? '已连接' : '重连中'}

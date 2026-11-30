@@ -1,6 +1,6 @@
 # 命令、工具与 MVP Harness
 
-> 版本：0.3.0-harness ｜ 日期：2026-11-23
+> 版本：0.4.0-policy ｜ 日期：2026-11-23
 > 代码：`backend/app/commands/`、`backend/app/tools/`、`backend/app/harness/`
 > 自检：`backend/tools/agent_check.py`
 
@@ -219,10 +219,15 @@ python tools/notify_check.py --dingtalk
 | `DEEPSEEK_MODEL` | `deepseek-flash` | 4.1 Flash 的实际 model id |
 | `AGENT_AUTO_RUN` | `1` | 异常出现时自动触发会话 |
 | `AGENT_AUTO_APPROVE` | `1` | 演示用自动授权；生产建议 `0` |
+| `AGENT_AUTO_ENGINE` | `policy` | 自动异常用 `policy`（0 token）或 `llm` |
 | `AGENT_MAX_STEPS` | 配置 6 | 会话最大模型轮数 |
+| `SIM_HORIZON_DAYS` | `7` | 仿真时间窗（虚拟日） |
 
 后端启动时自动读取项目根目录的 `.env`（shell 里显式设置的值优先）；`.env.example` 是模板，
 `.env` 已在 `.gitignore` 中。
+
+自动异常默认由 `PolicyModel` 处理，不调用 DeepSeek；只有手动“巡检/解释”才走
+`DeepSeekAdapter`。把 `AGENT_AUTO_ENGINE` 改成 `llm` 才会让后台异常也调用 LLM。
 
 调用失败、超时、无 key，都会退回 `PolicyModel`，并写 `agent.error` 事件。
 
@@ -272,12 +277,25 @@ agent.final / agent.error
 
 `AnomalyWatcher` 每 2 秒查 `store.since(last_seq)`：
 
-- 遇到新的 `anomaly.raised` → 去重 → `harness.run(trigger="anomaly")`；
+- 遇到新的 `anomaly.raised` → 去重 → `auto_harness.run(trigger="anomaly")`；
+- 自动会话默认用 `PolicyModel`，`usage=0`，不会再消耗 DeepSeek token；
+- 手动“巡检”仍走 `DeepSeekAdapter`；
 - 默认 `auto_approve=True`，无人值守也能处置；
 - 设 `AGENT_AUTO_APPROVE=0` 后，会话会停在 `needs_approval`，等人工批准；
 - 会话失败不会影响内核，只记 `agent.error`。
 
-### 3.8 Agent Console（前端）
+### 3.8 7 日时间窗
+
+`Simulator` 从 `SIM_START` 起算，默认 `horizon_days=7`：
+
+- 到点后 `t_virtual` 固定在终点，`clock.ended=True`、`paused=True`；
+- 写一条 `kernel.horizon_reached` 事件；
+- runner 退出循环，watcher 也停止；
+- `/api/agent/run`、`/api/commands`、`/api/scenario/anomaly` 返回 409；
+- 页面保留最终状态，可以查看 trace/事件流；
+- 重启后默认 `KERNEL_RESET=1`，从第 1 天重新开始。
+
+### 3.9 Agent Console（前端）
 
 顶栏 `Agent` 按钮打开右侧抽屉，实时显示模型与 AUTO/MANUAL 状态。
 

@@ -181,6 +181,12 @@ export function describe(e: TwinEvent): EventLine | null {
         detail: `${provider}${p.status}${p.simulated ? ' · 模拟通道' : ' · 真实通道'}${p.error ? ` · ${p.error}` : ''}`,
       }
     }
+    case 'kernel.horizon_reached':
+      return {
+        tone: 'info',
+        title: `${p.days ?? 7} 日仿真结束`,
+        detail: `${p.start ?? ''} → ${p.end ?? ''}，时钟已停止`,
+      }
     case 'clock.speed':
       return { tone: 'info', title: `仿真倍速 ${p.speed}×` }
     case 'clock.paused':

@@ -71,6 +71,11 @@ def main() -> None:
     check("无 kernel.error", sum(1 for e in events if e.type == "kernel.error") == 0)
     times = [e.t_virtual for e in events]
     check("t_virtual 非递减", all(b >= a for a, b in zip(times, times[1:])))
+    horizon_events = [e for e in events if e.type == "kernel.horizon_reached"]
+    check("7 日窗口只收口一次", len(horizon_events) == 1, f"count={len(horizon_events)}")
+    check("到期后自动暂停", sim.ended and sim.paused)
+    check("停在时间窗终点", sim.t_virtual == sim.horizon_end,
+          f"{sim.t_virtual.isoformat()} vs {sim.horizon_end.isoformat()}")
 
     print("\n[2] 车辆到达控制")
     attempts = [e for e in events if e.type in ("session.requested", "session.rejected")]

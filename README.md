@@ -14,7 +14,7 @@
 
 ![Agent 控制台](docs/agent-console.png)
 
-## 当前状态（0.3.0 · Harness）
+## 当前状态（0.4.0 · Policy Auto + 7 日窗口）
 
 | 部分 | 状态 |
 |---|---|
@@ -24,13 +24,15 @@
 | 命令执行器（校验/回读/幂等/补偿） | ✅ 3 个写动作 |
 | 工具层（10 个工具） | ✅ 读写/外部工具，白名单 + schema |
 | MVP Harness（Session/Model/Permission/Trace） | ✅ 可跑 |
-| DeepSeek / OpenAI 兼容适配 | ✅ 有 key 用 LLM；无 key 走 PolicyModel |
+| 自动异常处置 | ✅ PolicyModel，0 token |
+| 手动巡检 / 解释 | ✅ DeepSeek `deepseek-flash` |
 | 运维通知 | ✅ 钉钉真消息（可选）+ 模拟兜底 |
+| 仿真时间窗 | ✅ 7 个虚拟日，到期自动暂停 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
 | Agent Console UI | ✅ 顶栏入口 + 会话/工具卡/审批/trace |
 
-> 0.3 已经能端到端跑：异常 → watcher → Agent 会话 → 钉钉告警 → 储能/桩命令 → 回读 → trace。
-> 角色仍是"演示可用"，不是生产系统。
+> 0.4 的闭环：异常 → watcher → **PolicyModel 自动处置**（0 token）→ 钉钉告警 → 储能/桩命令 → 回读 → trace。
+> 需要 AI 时再手动点“巡检”，只有这时才调用 DeepSeek。
 
 ## 快速开始
 
@@ -53,11 +55,24 @@ $env:DEEPSEEK_API_KEY="sk-..."
 $env:DEEPSEEK_BASE_URL="https://api.deepseek.com"
 $env:DEEPSEEK_MODEL="deepseek-flash"   # 4.1 Flash 的实际 model id
 $env:AGENT_AUTO_APPROVE="1"            # 0 = 每个写动作都要人工批准
+$env:AGENT_AUTO_ENGINE="policy"        # 自动异常用 PolicyModel，0 token
+$env:SIM_HORIZON_DAYS="7"              # 7 个虚拟日后自动停止
 .\start.cmd
 ```
 
 也可以复制 `.env.example` 为 `.env` 填好，直接 `.\start.cmd`。
 没有 key 也能完整运行：Harness 自动退回确定性 `PolicyModel`。
+
+### 7 个虚拟日
+
+- 内核从 `2026-11-10 05:30` 开始，走满 **7 个虚拟日**（到 `2026-11-17 05:30`）自动暂停；
+- 到点后 runner/watcher 停止，`/api/agent/run`、`/api/commands`、场景注入返回 409；
+- 页面保留最终状态，可以看 trace 和事件流；
+- 重启服务后默认 `KERNEL_RESET=1`，时钟从第 1 天重新开始；
+- 倍速只影响真实耗时：60× 约 2h48m，300× 约 34min 走完 7 天。
+
+自动异常默认走 `PolicyModel`，不消耗 DeepSeek token；只有手动“巡检”才调用 LLM。
+要恢复“自动也走 LLM”，设 `AGENT_AUTO_ENGINE=llm`（不建议长时间开）。
 
 ### 接钉钉真消息
 
@@ -147,13 +162,15 @@ L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 
 - 一次会话：`observe → model.chat → tool_calls → 授权/执行 → tool result → 最终文本`
 - `DeepSeekAdapter`（OpenAI 兼容 function calling）+ `PolicyModel` 离线兜底
+- 自动异常默认用 `PolicyModel`（0 token）；手动巡检用 `DeepSeekAdapter`
 - 权限门：读自动；写/外部未授权返回 `needs_approval`
 - trace：`backend/data/traces/{session_id}.json`
-- watcher：每 2 秒看 `anomaly.raised`，自动开会话；`AGENT_AUTO_APPROVE=0` 时等待人工批准
+- watcher：每 2 秒看 `anomaly.raised`，自动开 **PolicyModel** 会话；到 7 日窗口自动停止
 
 ### Agent Console（顶栏 Agent 按钮）
 
 - 顶栏显示当前模型（`deepseek-flash` / `policy:offline`）和 AUTO/MANUAL
+- 顶栏显示“第 X / 7 天”，到期显示“7 日仿真已结束”
 - 会话列表 + 巡检指令 + "巡检"按钮
 - 步骤时间线、工具卡（参数/结果/耗时）、trace JSON
 - `needs_approval` 时出现批准/拒绝卡片，逐条授权
@@ -216,13 +233,13 @@ PVSC-Agent/
 ## 下一步
 
 1. Agent Console 细节：会话筛选、trace 回放、工具卡直接重跑
-2. DeepSeek 4.1 flash 联调与工具提示词调优
+2. 五场景 + 指标 API + P95/Soak
 3. 异常检测 `anomaly.detected` + ack/close
 4. Q2–Q4：随机规划、滚动修正、实时电价
-5. 五场景 + 指标 API + P95/Soak
+5. 每日 token 预算 / 用量面板
 
 ## 待定
 
-- DeepSeek 4.1 flash 的实际 model id / key
 - 答辩时间
 - 对象保留充电站 3D，还是换成论文的小区微网
+- 是否要给手动巡检加一个“解释这次自动处置”的快捷入口

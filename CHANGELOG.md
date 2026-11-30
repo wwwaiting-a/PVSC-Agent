@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — 2026-11-23
+
+策略自动 + 7 日仿真时间窗。
+
+### 新增
+- `AGENT_AUTO_ENGINE=policy`：自动异常走 PolicyModel，`usage=0`，不消耗 DeepSeek token
+- 手动巡检/解释仍走 `DeepSeekAdapter`
+- 自动/手动两个 harness 的会话在 `/api/agent/sessions` 合并展示
+- 内核 `horizon_days=7`：到点自动暂停，写 `kernel.horizon_reached`
+- runner / watcher 到期停止；手动 run/commands/scenario 返回 409
+- 顶栏“第 X / 7 天”，结束后显示“7 日仿真已结束”
+- 重启后默认 `KERNEL_RESET=1`，从第 1 天重新开始
+
+### 变更
+- `AGENT_AUTO_RUN=1` + `AGENT_AUTO_ENGINE=policy` 成为默认演示配置
+- Agent Console 显示“自动 策略 / LLM”
+
 ## 0.3.4 — 2026-11-23
 
 移除电话功能，只保留钉钉真消息。

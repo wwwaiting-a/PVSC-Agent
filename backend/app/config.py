@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import os
+
 from .env import load_env
 
 # 本地 .env 先加载；shell 环境变量优先（load_env 用 setdefault）
@@ -131,6 +133,7 @@ KERNEL = {
     "max_arrivals_hour": 24, # 任意小时内的到达上限
     "anomaly_per_day": 6.0,  # 异常事件的期望条数/天
     "anomaly_max_active": 2, # 同时存在的异常上限
+    "horizon_days": float(os.getenv("SIM_HORIZON_DAYS", "7")),  # 仿真时间窗（虚拟日）
     "done_hold_s": 180,      # 充满后占用车位的时长
 }
 

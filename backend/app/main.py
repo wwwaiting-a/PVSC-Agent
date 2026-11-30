@@ -52,6 +52,9 @@ async def lifespan(app: FastAPI):
     auto_run = os.getenv(
         "AGENT_AUTO_RUN", "1" if AGENT["auto_run"] else "0"
     ) not in ("0", "false", "False")
+    auto_engine = os.getenv("AGENT_AUTO_ENGINE", "policy").strip().lower()
+    if auto_engine not in ("policy", "llm"):
+        auto_engine = "policy"
 
     store = EventStore(DB_PATH, reset=reset)
     bus = EventBus()
@@ -68,19 +71,29 @@ async def lifespan(app: FastAPI):
     max_steps = int(os.getenv("AGENT_MAX_STEPS", str(AGENT["max_steps"])))
     harness = AgentHarness(sim, store, tools, model, fallback=policy,
                            trace_dir=TRACE_DIR, max_steps=max_steps)
-    watcher = AnomalyWatcher(harness, store, auto_approve=auto_approve)
+    # 自动异常默认走 PolicyModel：零 token；手动巡检仍用 DeepSeek
+    if auto_engine == "llm":
+        auto_harness = harness
+    else:
+        auto_harness = AgentHarness(sim, store, tools, policy, fallback=policy,
+                                    trace_dir=TRACE_DIR, max_steps=max_steps)
+    watcher = AnomalyWatcher(auto_harness, store, auto_approve=auto_approve)
 
     rt.store, rt.bus, rt.sim, rt.runner = store, bus, sim, runner
     rt.commands, rt.tools, rt.provider = commands, tools, provider
-    rt.harness, rt.watcher, rt.auto_approve = harness, watcher, auto_approve
+    rt.harness, rt.auto_harness = harness, auto_harness
+    rt.watcher, rt.auto_approve = watcher, auto_approve
+    rt.auto_engine, rt.auto_run = auto_engine, auto_run
 
     runner.start()
     if auto_run:
         watcher.start()
     print(f"[kernel] ready  t={sim.t_virtual.isoformat(timespec='seconds')}  "
-          f"events={store.last_seq()}  reset={reset}")
+          f"events={store.last_seq()}  reset={reset}  "
+          f"horizon={sim.horizon_end.isoformat(timespec='seconds')}")
     print(f"[agent] model={model.name}  auto_run={auto_run}  "
-          f"auto_approve={auto_approve}  tools={len(tools.names())}")
+          f"auto_engine={auto_engine}  auto_approve={auto_approve}  "
+          f"tools={len(tools.names())}")
     try:
         yield
     finally:
@@ -103,6 +116,15 @@ def _need_kernel() -> None:
         raise HTTPException(503, "kernel not ready")
 
 
+def _need_running() -> None:
+    _need_kernel()
+    if rt.sim.ended:
+        days = f"{rt.sim.horizon_days:g}"
+        raise HTTPException(
+            409, f"{days} 日仿真已结束；重启服务后时钟会从第 1 天重新开始"
+        )
+
+
 # ---------------------------------------------------------------- 基础
 @app.get("/api/health")
 async def health() -> dict:
@@ -114,6 +136,8 @@ async def health() -> dict:
         "last_seq": rt.store.last_seq() if rt.store else 0,
         "clients": rt.bus.client_count if rt.bus else 0,
         "agent_model": getattr(rt.harness.model, "name", None) if rt.harness else None,
+        "horizon_end": rt.sim.horizon_end.isoformat(timespec="seconds") if rt.sim else None,
+        "horizon_ended": bool(rt.sim.ended) if rt.sim else True,
         "t_server": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
 
@@ -296,6 +320,8 @@ def agent_config() -> dict:
         "model": getattr(model, "name", model.__class__.__name__),
         "model_available": bool(getattr(model, "available", True)),
         "auto_approve": rt.auto_approve,
+        "auto_run": rt.auto_run,
+        "auto_engine": rt.auto_engine,
         "max_steps": rt.harness.max_steps,
         "tools": rt.tools.names(),
         "maintenance_webhook": bool(rt.provider.maintenance_url),
@@ -305,7 +331,7 @@ def agent_config() -> dict:
 
 @app.post("/api/agent/run")
 async def agent_run(body: AgentRunBody) -> dict:
-    _need_kernel()
+    _need_running()
     auto = rt.auto_approve if body.auto_approve is None else body.auto_approve
     return await rt.harness.run(
         body.prompt, trigger=body.trigger, anomaly_id=body.anomaly_id,
@@ -315,30 +341,48 @@ async def agent_run(body: AgentRunBody) -> dict:
 
 @app.post("/api/agent/approve")
 async def agent_approve(body: AgentApproveBody) -> dict:
-    _need_kernel()
-    return await rt.harness.approve(
-        body.session_id, approve=body.approve, approved_by=body.approved_by,
-    )
+    _need_running()
+    for harness in _session_owners():
+        if harness.get_session(body.session_id) is not None:
+            return await harness.approve(
+                body.session_id, approve=body.approve,
+                approved_by=body.approved_by,
+            )
+    return {"ok": False, "error": "session_not_found"}
+
+
+def _session_owners() -> list:
+    owners = []
+    for harness in (rt.harness, rt.auto_harness):
+        if harness is not None and all(harness is not x for x in owners):
+            owners.append(harness)
+    return owners
 
 
 @app.get("/api/agent/sessions")
 def agent_sessions(limit: int = Query(20, ge=1, le=100)) -> list[dict]:
     _need_kernel()
-    return rt.harness.list_sessions(limit)
+    rows: dict[str, dict] = {}
+    for harness in _session_owners():
+        for row in harness.list_sessions(limit):
+            rows[row["id"]] = row
+    ordered = sorted(rows.values(), key=lambda x: x.get("created_at", ""), reverse=True)
+    return ordered[:limit]
 
 
 @app.get("/api/agent/sessions/{session_id}")
 def agent_session(session_id: str) -> dict:
     _need_kernel()
-    session = rt.harness.get_session(session_id)
-    if session is None:
-        raise HTTPException(404, "session not found")
-    return session
+    for harness in _session_owners():
+        session = harness.get_session(session_id)
+        if session is not None:
+            return session
+    raise HTTPException(404, "session not found")
 
 
 @app.post("/api/commands")
 async def run_command(cmd: Command) -> dict:
-    _need_kernel()
+    _need_running()
     return rt.commands.execute(cmd).model_dump()
 
 
@@ -351,7 +395,7 @@ class AnomalyInjectBody(BaseModel):
 @app.post("/api/scenario/anomaly")
 async def inject_anomaly(body: AnomalyInjectBody) -> dict:
     """场景/演示注入：直接生成一条异常，之后由 watcher 触发 Agent。"""
-    _need_kernel()
+    _need_running()
     try:
         anomaly = rt.sim.inject_anomaly(
             body.kind, subject=body.subject, duration_s=body.duration_s,

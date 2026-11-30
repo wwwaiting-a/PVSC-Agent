@@ -24,6 +24,9 @@ class AnomalyWatcher:
     async def run(self) -> None:
         last = self.store.last_seq()
         while True:
+            if getattr(self.harness.sim, "ended", False):
+                print("[watcher] horizon reached; watcher stopped")
+                break
             await asyncio.sleep(self.interval)
             try:
                 events = self.store.since(last, 200)

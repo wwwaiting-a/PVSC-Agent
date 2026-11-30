@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 EVENT_TYPES = frozenset({
     # 时钟 / 内核
     "clock.speed", "clock.paused",
-    "kernel.error",
+    "kernel.error", "kernel.horizon_reached",
     # 车辆与充电会话
     "session.requested", "session.rejected", "session.started",
     "session.plugged", "session.completed", "session.ended", "session.aborted",

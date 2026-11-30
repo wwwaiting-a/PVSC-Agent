@@ -39,6 +39,11 @@ class Simulator:
         self.t_virtual = start or datetime.fromisoformat(SIM_START)
         self.speed = speed
         self.paused = False
+        # 仿真时间窗：到点自动暂停；重启由新的 Simulator 从 SIM_START 开始
+        self.horizon_days = max(0.1, float(KERNEL.get("horizon_days", 7)))
+        self.horizon_start = self.t_virtual
+        self.horizon_end = self.horizon_start + timedelta(days=self.horizon_days)
+        self.ended = False
         self.mode = "measured"
         self.queue_cap = int(queue_capacity or KERNEL["queue_capacity"])
 
@@ -151,6 +156,10 @@ class Simulator:
         return self.speed
 
     def set_paused(self, paused: bool) -> bool:
+        # 到期后不允许“继续”，只能重启进程重新开始
+        if self.ended:
+            self.paused = True
+            return True
         self.paused = bool(paused)
         self.record_control("clock.paused", {"paused": self.paused})
         return self.paused
@@ -160,8 +169,13 @@ class Simulator:
     # ------------------------------------------------------------------
     def step(self, dt: float = KERNEL["tick_s"]) -> None:
         dt = float(dt)
-        if dt <= 0:
+        if dt <= 0 or self.ended:
             return
+        remaining = (self.horizon_end - self.t_virtual).total_seconds()
+        if remaining <= 0:
+            self._hit_horizon()
+            return
+        dt = min(dt, remaining)
         self.last_dt = dt
         self.t_virtual += timedelta(seconds=dt)
         if self.t_virtual.date() != self.day_key:
@@ -188,6 +202,24 @@ class Simulator:
         self._in_tx = False
         self._publish()
 
+        # 事件与事务提交后再收口，避免在 step 事务里嵌套写事务
+        if self.t_virtual >= self.horizon_end:
+            self._hit_horizon()
+
+    def _hit_horizon(self) -> None:
+        if self.ended:
+            return
+        self.t_virtual = self.horizon_end
+        self.ended = True
+        self.paused = True
+        self.record_control("kernel.horizon_reached", {
+            "days": self.horizon_days,
+            "start": _iso(self.horizon_start),
+            "end": _iso(self.horizon_end),
+            "t_virtual": _iso(self.t_virtual),
+            "reason": "simulation_horizon",
+        })
+
     def _record_error(self, exc: Exception) -> None:
         try:
             self.store.begin()
@@ -210,8 +242,10 @@ class Simulator:
         self.run_until(end)
 
     def run_until(self, end: datetime) -> None:
-        while self.t_virtual < end:
-            dt = min(float(KERNEL["tick_s"]), (end - self.t_virtual).total_seconds())
+        while self.t_virtual < end and not self.ended:
+            remaining = (end - self.t_virtual).total_seconds()
+            horizon = (self.horizon_end - self.t_virtual).total_seconds()
+            dt = min(float(KERNEL["tick_s"]), remaining, max(0.0, horizon))
             if dt <= 0:
                 break
             self.step(dt)
@@ -683,14 +717,29 @@ class Simulator:
 
         period, price = tariff_at(self.t_virtual.hour)
         active_anomalies = [a.to_dict() for a in self.anomalies.active]
+        elapsed_days = max(
+            0.0, (self.t_virtual - self.horizon_start).total_seconds() / 86400.0
+        )
+        remaining_s = max(
+            0, int((self.horizon_end - self.t_virtual).total_seconds())
+        )
         return {
             "t_virtual": _iso(self.t_virtual),
             "mode": self.mode,
             "clock": {
                 "speed": self.speed,
                 "paused": self.paused,
+                "ended": self.ended,
                 "tick_s": KERNEL["tick_s"],
                 "last_dt": round(self.last_dt, 3),
+            },
+            "horizon": {
+                "days": self.horizon_days,
+                "start": _iso(self.horizon_start),
+                "end": _iso(self.horizon_end),
+                "elapsed_days": round(elapsed_days, 3),
+                "remaining_s": remaining_s,
+                "ended": self.ended,
             },
             "tariff": {"period": period, "price": price,
                        "label": {"valley": "谷", "flat": "平", "peak": "峰"}[period]},
