@@ -138,16 +138,21 @@ class DetectionService:
 
         st = s.get("station") or {}
         load_rate = float(st.get("load_rate") or 0.0)
+        grid_alarm = bool(st.get("grid_alarm"))
         signals.append({
             "key": ("grid.overload", "TR-01"),
             "kind": "grid.overload",
             "subject": "TR-01",
             "severity": "warning",
-            "detail": f"变压器负载率 {load_rate:.2f} ≥ 0.85",
-            "abnormal": load_rate >= 0.85,
-            "confidence": min(1.0, 0.5 + max(0.0, load_rate - 0.85) * 2),
+            "detail": (f"变压器负载率 {load_rate:.2f} ≥ 0.85"
+                       if not grid_alarm else
+                       f"变压器保护告警，负载率 {load_rate:.2f}"),
+            "abnormal": grid_alarm or load_rate >= 0.85,
+            "confidence": min(1.0, 0.5 + max(0.0, load_rate - 0.85) * 2)
+            if not grid_alarm else 0.95,
             "evidence": {"load_rate": round(load_rate, 4),
                          "p_grid": st.get("p_grid"),
+                         "grid_alarm": grid_alarm,
                          "transformer_kw": st.get("transformer_kw")},
         })
 

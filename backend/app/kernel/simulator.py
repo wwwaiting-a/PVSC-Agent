@@ -76,6 +76,7 @@ class Simulator:
         self.p_grid = 0.0
         self.load_rate = 0.0
         self._derate = 1.0
+        self._grid_alarm = False
         self.detector = None  # DetectionService 在运行时注入；只用于读取检测结果
 
         self._pv_factor = 1.0
@@ -333,6 +334,7 @@ class Simulator:
         self._pv_factor = float(eff["pv_factor"])
         self._bess_factor = float(eff["bess_factor"])
         self._ev_factor = float(eff["ev_factor"])
+        self._grid_alarm = any(a.kind == "grid.overload" for a in self.anomalies.active)
 
         faulted = eff["faulted_chargers"]
         for ch in self.chargers:
@@ -360,6 +362,8 @@ class Simulator:
                        {"state": "fault", "reason": a.kind})
         elif a.kind == "bess.over_temp":
             self.bess.state = "derated"
+            # 手动注入时让温度传感器立即读到过温，而不是等热模型慢慢爬升
+            self.bess.t_cell = max(self.bess.t_cell, 42.0)
             self._emit("bess.state_changed", "BESS-01",
                        {"state": "derated", "reason": a.kind})
         # pv.cloud_drop / grid.overload 只改系数，等 _update_anomalies 统一刷新
@@ -851,6 +855,7 @@ class Simulator:
                 "p_grid": round(self.p_grid, 1),
                 "p_aux": STATION["aux_kw"],
                 "load_rate": round(self.load_rate, 4),
+                "grid_alarm": self._grid_alarm,
                 "transformer_kw": round(TRANSFORMER_KW, 1),
                 "cost_today": round(c.cost_today, 2),
                 "pv_energy_today": round(c.pv_energy_today, 1),
