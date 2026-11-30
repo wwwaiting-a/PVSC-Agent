@@ -125,6 +125,8 @@ python tools/kernel_check.py
 python -m app.kernel.demo --hours 24
 ```
 
+自检结果另存一份：[docs/kernel-check.txt](docs/kernel-check.txt)。
+
 ## 目录
 
 ```
