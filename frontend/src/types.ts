@@ -41,6 +41,7 @@ export interface QueueCar {
   color: string
   arrived_at: string
   waited_s: number
+  priority?: boolean
 }
 
 export interface TwinState {
@@ -110,6 +111,32 @@ export interface AgentConfig {
   tools: string[]
   maintenance_webhook: boolean
   dingtalk_webhook?: boolean
+}
+
+export interface AgentUsage {
+  total_tokens: number
+  prompt_tokens: number
+  completion_tokens: number
+  sessions: number
+  today: string
+  today_tokens: number
+  today_sessions: number
+  live_tokens: number
+  live_sessions: number
+  auto_tokens: number
+  manual_tokens: number
+  by_trigger: Record<string, { sessions: number; tokens: number }>
+  by_model: Record<string, { sessions: number; tokens: number }>
+  recent: {
+    id: string
+    created_at: string
+    trigger: string
+    model: string
+    status: string
+    prompt_tokens: number
+    completion_tokens: number
+    total_tokens: number
+  }[]
 }
 
 export interface AgentToolCall {

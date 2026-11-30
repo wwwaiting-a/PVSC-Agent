@@ -195,6 +195,21 @@ button {
   font-size: 12px;
 }
 
+.report-link {
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.report-link:hover {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
 .pause:hover {
   border-color: var(--text-2);
 }
@@ -603,7 +618,41 @@ button {
   border-radius: 3px;
   font-size: 10.5px;
   padding: 2px 8px;
+  margin-left: 4px;
+}
+
+.queue-insert {
   margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--text-2);
+  color: var(--text);
+  border-radius: 3px;
+  font-size: 10.5px;
+  padding: 2px 8px;
+}
+
+.queue-insert:hover {
+  background: var(--panel-soft);
+}
+
+.queue-insert:disabled {
+  opacity: 0.45;
+}
+
+.queue-priority {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 3px;
+  border: 1px solid var(--text-2);
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 13px;
+}
+
+.queue-error {
+  color: var(--bad);
+  font-size: 10px;
+  padding: 4px 0;
 }
 
 .queue-toggle:hover {
@@ -965,6 +1014,46 @@ button {
 
 .agent-auto.on {
   color: var(--ok);
+}
+
+.agent-mode {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  padding: 0 6px;
+  font-size: 10px;
+  color: var(--warn);
+  line-height: 16px;
+}
+
+.agent-mode.auto {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.agent-mode.manual {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.agent-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.agent-usage b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-usage-label {
+  color: var(--text-2);
 }
 
 .agent-runbar {

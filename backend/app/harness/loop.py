@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
@@ -130,10 +131,39 @@ class AgentHarness:
     # ------------------------------------------------------------------
     # 主循环
     # ------------------------------------------------------------------
+    async def _pause_checkpoint(self, session: AgentSession) -> None:
+        """时钟暂停时冻结会话；继续后从原位置恢复。"""
+        if not getattr(self.sim, "paused", False):
+            return
+        if session.status == "needs_approval":
+            return
+        session.status = "paused"
+        self._emit("agent.paused", {
+            "session_id": session.id,
+            "reason": "simulation_paused",
+        })
+        self._save(session)
+        while (getattr(self.sim, "paused", False)
+               and not getattr(self.sim, "ended", False)):
+            await asyncio.sleep(0.25)
+        if getattr(self.sim, "ended", False):
+            session.status = "paused"
+            self._save(session)
+            return
+        session.status = "running"
+        self._emit("agent.resumed", {
+            "session_id": session.id,
+            "reason": "simulation_resumed",
+        })
+        self._save(session)
+
     async def _loop(self, session: AgentSession, *, auto_approve: bool,
                     actor: str) -> dict:
         model_turns = sum(1 for s in session.steps if s.get("phase") == "model")
         while session.status == "running" and model_turns < self.max_steps:
+            await self._pause_checkpoint(session)
+            if session.status != "running":
+                break
             model_turns += 1
             t0 = time.perf_counter()
             try:
@@ -171,6 +201,11 @@ class AgentHarness:
                 "usage": reply.usage,
             })
 
+            # 模型调用可能耗时；返回后再次检查暂停，避免暂停后继续发通知
+            await self._pause_checkpoint(session)
+            if session.status != "running":
+                break
+
             if not reply.tool_calls:
                 session.final = reply.text or "（模型没有返回文本）"
                 session.status = "done"
@@ -195,6 +230,9 @@ class AgentHarness:
             })
 
             for call in reply.tool_calls:
+                await self._pause_checkpoint(session)
+                if session.status != "running":
+                    return session.to_dict()
                 spec = self.tools.get(call.name)
                 if spec is None:
                     result = {"ok": False, "tool": call.name,

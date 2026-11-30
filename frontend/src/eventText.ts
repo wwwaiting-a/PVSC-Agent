@@ -157,6 +157,18 @@ export function describe(e: TwinEvent): EventLine | null {
         title: `已拒绝 ${p.tool}`,
         detail: `操作人 ${p.approved_by}`,
       }
+    case 'agent.paused':
+      return {
+        tone: 'info',
+        title: 'Agent 会话已暂停',
+        detail: '仿真暂停；会话停在安全点，不再调用工具',
+      }
+    case 'agent.resumed':
+      return {
+        tone: 'info',
+        title: 'Agent 会话已恢复',
+        detail: '仿真继续，会话从暂停点恢复',
+      }
     case 'agent.final':
       return {
         tone: 'ok',
@@ -181,8 +193,7 @@ export function describe(e: TwinEvent): EventLine | null {
         detail: `${provider}${p.status}${p.simulated ? ' · 模拟通道' : ' · 真实通道'}${p.error ? ` · ${p.error}` : ''}`,
       }
     }
-    case 'kernel.horizon_reached':
-      return {
+    case 'kernel.horizon_reached':      return {
         tone: 'info',
         title: `${p.days ?? 7} 日仿真结束`,
         detail: `${p.start ?? ''} → ${p.end ?? ''}，时钟已停止`,

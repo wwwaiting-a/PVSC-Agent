@@ -26,7 +26,7 @@ EVENT_TYPES = frozenset({
     # 智能体
     "agent.session.started", "agent.step", "agent.tool_call",
     "agent.proposal", "agent.approved", "agent.rejected", "agent.final",
-    "agent.error",
+    "agent.paused", "agent.resumed", "agent.error",
     # 外部动作
     "notification.sent",
     # 异常

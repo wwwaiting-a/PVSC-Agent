@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { api } from '../api'
 import { describe } from '../eventText'
 import { fmtClock } from '../format'
 import { useTwin } from '../store'
@@ -61,16 +62,36 @@ export default function SideRail() {
 function QueuePanel() {
   const queue = useTwin((x) => x.state?.ev.queue_list) ?? []
   const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const insert = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.insertVehicle()
+      setOpen(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="panel queue-panel">
       <div className="panel-head">
         <h2>排队</h2>
         <span>{queue.length} 辆</span>
+        <button className="queue-insert" onClick={insert} disabled={busy}>
+          {busy ? '插单中' : '插单'}
+        </button>
         <button className="queue-toggle" onClick={() => setOpen((o) => !o)}>
           {open ? '收起' : '展开'}
         </button>
       </div>
+
+      {error && <div className="queue-error">{error}</div>}
 
       {open &&
         (queue.length === 0 ? (
@@ -89,7 +110,10 @@ function QueuePanel() {
               {queue.map((q, i) => (
                 <tr key={q.plate}>
                   <td>{i + 1}</td>
-                  <td className="plate">{q.plate}</td>
+                  <td className="plate">
+                    {q.priority && <span className="queue-priority">插</span>}
+                    {q.plate}
+                  </td>
                   <td>{fmtClock(q.arrived_at).slice(0, 5)}</td>
                   <td>{Math.max(1, Math.round(q.waited_s / 60))} 分</td>
                 </tr>

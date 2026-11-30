@@ -1,4 +1,4 @@
-import type { AgentConfig, AgentSession } from './types'
+import type { AgentConfig, AgentSession, AgentUsage } from './types'
 
 const BASE = '/api'
 
@@ -69,6 +69,10 @@ export const api = {
       approve,
       approved_by: approvedBy,
     }),
+  setAgentMode: (autoApprove: boolean) =>
+    post<AgentConfig>('/agent/mode', { auto_approve: autoApprove }),
+  agentUsage: () => get<AgentUsage>('/agent/usage'),
   injectAnomaly: (kind: string, duration_s = 600) =>
     post<unknown>('/scenario/anomaly', { kind, duration_s }),
+  insertVehicle: () => post<unknown>('/kernel/queue/insert', {}),
 }

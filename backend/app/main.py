@@ -15,6 +15,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
+import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from .commands import Command, CommandExecutor
 from .config import AGENT, STATION, VEHICLES
@@ -34,8 +37,11 @@ from .kernel.runner import KernelRuntime
 from .kernel.runtime import rt
 from .kernel.simulator import Simulator
 from .kernel.store import EventStore
+from .metrics import compute_metrics
 from .models.lp_plan import PLAN_PATH, build_day_ahead, load_plan
+from .report import build_html, render_pdf
 from .tools import NotificationProvider, ToolRegistry, TwinTools
+from .usage import collect_usage
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist"
@@ -118,6 +124,8 @@ def _need_kernel() -> None:
 
 def _need_running() -> None:
     _need_kernel()
+    if rt.sim.paused:
+        raise HTTPException(409, "仿真已暂停；继续后才能启动新会话或下发动作")
     if rt.sim.ended:
         days = f"{rt.sim.horizon_days:g}"
         raise HTTPException(
@@ -169,6 +177,38 @@ def plan() -> dict:
 async def kernel_state() -> dict:
     _need_kernel()
     return rt.sim.snapshot()
+
+
+@app.get("/api/metrics")
+def metrics(day: str | None = Query(None)) -> dict:
+    _need_kernel()
+    try:
+        return compute_metrics(rt.sim, rt.store, day)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/report/daily.pdf")
+def daily_report(day: str | None = Query(None)):
+    _need_kernel()
+    try:
+        m = compute_metrics(rt.sim, rt.store, day)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    usage = collect_usage(TRACE_DIR, _live_sessions())
+    html = build_html(rt.sim, m, usage)
+    tmpdir = Path(tempfile.mkdtemp(prefix="pvsc-daily-"))
+    out = tmpdir / f"PVSC-report-{m['day']}.pdf"
+    try:
+        render_pdf(html, out)
+    except Exception as exc:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise HTTPException(503, f"PDF 生成失败: {exc}") from exc
+    return FileResponse(
+        out, media_type="application/pdf",
+        filename=f"PVSC-report-{m['day']}.pdf",
+        background=BackgroundTask(shutil.rmtree, tmpdir, ignore_errors=True),
+    )
 
 
 # 兼容旧前端：/api/state 与 /api/kernel/state 同义
@@ -359,6 +399,32 @@ def _session_owners() -> list:
     return owners
 
 
+def _live_sessions() -> list:
+    rows = []
+    for harness in _session_owners():
+        rows.extend(harness.sessions.values())
+    return rows
+
+
+class AgentModeBody(BaseModel):
+    auto_approve: bool
+
+
+@app.post("/api/agent/mode")
+async def agent_mode(body: AgentModeBody) -> dict:
+    _need_kernel()
+    rt.auto_approve = bool(body.auto_approve)
+    if rt.watcher is not None:
+        rt.watcher.auto_approve = rt.auto_approve
+    return agent_config()
+
+
+@app.get("/api/agent/usage")
+def agent_usage() -> dict:
+    _need_kernel()
+    return collect_usage(TRACE_DIR, _live_sessions())
+
+
 @app.get("/api/agent/sessions")
 def agent_sessions(limit: int = Query(20, ge=1, le=100)) -> list[dict]:
     _need_kernel()
@@ -384,6 +450,26 @@ def agent_session(session_id: str) -> dict:
 async def run_command(cmd: Command) -> dict:
     _need_running()
     return rt.commands.execute(cmd).model_dump()
+
+
+@app.post("/api/kernel/queue/insert")
+def insert_queue_vehicle() -> dict:
+    _need_running()
+    try:
+        v = rt.sim.insert_vehicle()
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {
+        "ok": True,
+        "vehicle": {
+            "id": v.id, "plate": v.plate, "model": v.model_name,
+            "soc_start": v.soc_start, "soc_target": v.soc_target,
+            "priority": v.priority,
+        },
+        "queue_len": len(rt.sim.queue),
+    }
 
 
 class AnomalyInjectBody(BaseModel):

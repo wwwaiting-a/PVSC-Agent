@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0 — 2026-11-23
+
+指标、日报、插单、Token 面板与人工审批。
+
+### 新增
+- `GET /api/metrics?day=`：从事件日志重算完成率、利用率、等待/延期、插单、异常、电量/电费
+- `GET /api/report/daily.pdf`：Edge headless 单页日报
+- `POST /api/kernel/queue/insert`：插单车进队首，带 priority 事件与指标
+- `GET /api/agent/usage`：Token 总/本次/自动/手动/会话汇总
+- Agent Console Token 面板、日报 PDF 按钮、排队插单按钮
+- `POST /api/agent/mode`：自动授权 / 人工审批切换
+- 插单接入 `session.requested/started` 事件与 `delay_s` 指标
+
+## 0.4.1 — 2026-11-23
+
+暂停真正冻结 Agent。
+
+### 变更
+- 时钟暂停后 watcher 不再读取/创建异常会话
+- 进行中的 Agent 会话在安全点进入 `paused`，不再调用工具/发通知
+- 写 `agent.paused` / `agent.resumed` 事件
+- 暂停期间 `/api/agent/run`、`/api/commands`、`/api/scenario/anomaly`、插单返回 409
+- 恢复后会话从暂停点继续
+
 ## 0.4.0 — 2026-11-23
 
 策略自动 + 7 日仿真时间窗。

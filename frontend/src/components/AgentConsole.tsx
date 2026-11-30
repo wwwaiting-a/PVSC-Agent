@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useTwin } from '../store'
-import type { AgentConfig, AgentSession, AgentStep } from '../types'
+import type { AgentConfig, AgentSession, AgentStep, AgentUsage } from '../types'
 
 const STATUS_LABEL: Record<string, string> = {
   running: '执行中',
+  paused: '已暂停',
   needs_approval: '等待授权',
   done: '已完成',
   failed: '失败',
@@ -28,8 +29,18 @@ export default function AgentConsole() {
   const [detail, setDetail] = useState<AgentSession | null>(null)
   const [prompt, setPrompt] = useState('请巡检当前运行状态，发现风险时给出处置建议。')
   const [busy, setBusy] = useState<string | null>(null)
+  const [modeBusy, setModeBusy] = useState(false)
+  const [usage, setUsage] = useState<AgentUsage | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const refreshUsage = useCallback(async () => {
+    try {
+      setUsage(await api.agentUsage())
+    } catch {
+      /* 后端未就绪时静默 */
+    }
+  }, [])
 
   const refreshSessions = useCallback(async (preferNewest = false) => {
     try {
@@ -49,9 +60,14 @@ export default function AgentConsole() {
     if (!open) return
     api.agentConfig().then(setCfg).catch(() => {})
     refreshSessions()
+    refreshUsage()
     const timer = window.setInterval(refreshSessions, 3000)
-    return () => window.clearInterval(timer)
-  }, [open, refreshSessions])
+    const usageTimer = window.setInterval(refreshUsage, 5000)
+    return () => {
+      window.clearInterval(timer)
+      window.clearInterval(usageTimer)
+    }
+  }, [open, refreshSessions, refreshUsage])
 
   useEffect(() => {
     if (!open || !selected) return
@@ -85,10 +101,31 @@ export default function AgentConsole() {
       setDetail(s)
       setNotice(`会话已提交：${STATUS_LABEL[s.status] ?? s.status}`)
       await refreshSessions()
+      await refreshUsage()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(null)
+    }
+  }
+
+  const toggleMode = async () => {
+    if (!cfg || modeBusy) return
+    setModeBusy(true)
+    setError(null)
+    try {
+      const next = await api.setAgentMode(!cfg.auto_approve)
+      setCfg(next)
+      setNotice(
+        next.auto_approve
+          ? '已切换为自动授权'
+          : '已切换为人工审批：写/外部动作会停在审批卡',
+      )
+      await refreshSessions()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setModeBusy(false)
     }
   }
 
@@ -125,6 +162,7 @@ export default function AgentConsole() {
       setDetail(s)
       setNotice(ok ? '已批准，Agent 继续执行' : '已拒绝该动作')
       await refreshSessions()
+      await refreshUsage()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -165,15 +203,30 @@ export default function AgentConsole() {
           <span>
             模型 <b>{modelLabel}</b>
           </span>
-          <span className={`agent-auto ${cfg?.auto_approve ? 'on' : ''}`}>
-            {cfg?.auto_approve ? '自动授权' : '人工授权'}
-          </span>
+          <button
+            className={`agent-mode ${cfg?.auto_approve ? 'auto' : 'manual'}`}
+            onClick={toggleMode}
+            disabled={modeBusy || !cfg}
+            title="切换自动授权 / 人工审批"
+          >
+            {cfg?.auto_approve ? '自动授权' : '人工审批'}
+          </button>
           <span className={cfg?.auto_engine === 'policy' ? 'on' : ''}>
             自动 {cfg?.auto_engine === 'policy' ? '策略' : 'LLM'}
           </span>
           <span className={cfg?.dingtalk_webhook ? 'on' : ''}>
             钉钉 {cfg?.dingtalk_webhook ? '已接' : '模拟'}
           </span>
+        </div>
+
+        <div className="agent-usage">
+          <span className="agent-usage-label">Token 用量</span>
+          <span>总 <b>{usage?.total_tokens ?? 0}</b></span>
+          <span>今日 <b>{usage?.today_tokens ?? 0}</b></span>
+          <span>本次 <b>{usage?.live_tokens ?? 0}</b></span>
+          <span>自动 <b>{usage?.auto_tokens ?? 0}</b></span>
+          <span>手动 <b>{usage?.manual_tokens ?? 0}</b></span>
+          <span>会话 <b>{usage?.sessions ?? 0}</b></span>
         </div>
 
         <div className="agent-runbar">

@@ -14,7 +14,7 @@
 
 ![Agent 控制台](docs/agent-console.png)
 
-## 当前状态（0.4.0 · Policy Auto + 7 日窗口）
+## 当前状态（0.5.0 · 指标 / 日报 / 插单 / 审批）
 
 | 部分 | 状态 |
 |---|---|
@@ -28,6 +28,10 @@
 | 手动巡检 / 解释 | ✅ DeepSeek `deepseek-flash` |
 | 运维通知 | ✅ 钉钉真消息（可选）+ 模拟兜底 |
 | 仿真时间窗 | ✅ 7 个虚拟日，到期自动暂停 |
+| 指标 API / 日报 PDF | ✅ `/api/metrics` + Edge 单页 PDF |
+| 排队插单 | ✅ 队首优先 + 事件/指标 |
+| Token 用量面板 | ✅ Agent Console 实时汇总 |
+| 人工审批 | ✅ 自动/人工切换 + 逐条批准 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
 | Agent Console UI | ✅ 顶栏入口 + 会话/工具卡/审批/trace |
 
@@ -166,16 +170,26 @@ L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 - 权限门：读自动；写/外部未授权返回 `needs_approval`
 - trace：`backend/data/traces/{session_id}.json`
 - watcher：每 2 秒看 `anomaly.raised`，自动开 **PolicyModel** 会话；到 7 日窗口自动停止
+- 暂停：时钟、watcher、进行中的 Agent 会话一起冻结；恢复后会话从安全点继续。暂停期间新的 Agent/命令/场景请求返回 409
 
 ### Agent Console（顶栏 Agent 按钮）
 
 - 顶栏显示当前模型（`deepseek-flash` / `policy:offline`）和 AUTO/MANUAL
 - 顶栏显示“第 X / 7 天”，到期显示“7 日仿真已结束”
 - 会话列表 + 巡检指令 + "巡检"按钮
+- **Token 用量面板**：总 / 本次 / 自动 / 手动 / 会话数
+- **自动/人工审批切换**：点元信息里的 `自动授权` / `人工审批`
 - 步骤时间线、工具卡（参数/结果/耗时）、trace JSON
 - `needs_approval` 时出现批准/拒绝卡片，逐条授权
 - 场景按钮：储能过温 / 桩故障 / 关口越限
 - 工具卡里的 `DC-0x` / `BESS-01` / `PV-01` / `TR-01` 可点击，3D 相机聚焦并高亮
+- 左侧“排队”面板有 **插单** 按钮；插单车进队首并标“插”
+
+### 指标与日报
+
+- `GET /api/metrics?day=YYYY-MM-DD`：从 event_log 重算完成率、利用率、平均等待/延期、插单、异常、电量/电费
+- 顶栏 **日报 PDF**：下载当前仿真日单页报告（Edge headless 渲染）
+- 报告包含 KPIs、能量成本、Agent token 用量、最近会话、active 异常
 
 ## 接口
 
@@ -188,10 +202,15 @@ L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 | GET | `/api/series?metrics=...` | 从快照组曲线 |
 | POST | `/api/kernel/speed` / `pause` | 倍速 / 暂停 |
 | GET | `/api/agent/config` | 模型、key 可用性、auto 配置 |
+| GET | `/api/agent/usage` | Token 用量汇总（总/本次/自动/手动） |
+| POST | `/api/agent/mode` | 切换自动授权 / 人工审批 |
 | GET | `/api/agent/tools` | 工具 schema |
 | POST | `/api/agent/run` | 手动触发会话 |
 | POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
 | GET | `/api/agent/sessions` | 会话摘要 |
+| GET | `/api/metrics?day=` | 当天指标 |
+| GET | `/api/report/daily.pdf` | 当天 PDF 日报 |
+| POST | `/api/kernel/queue/insert` | 插单到队首 |
 | POST | `/api/commands` | 运维直接下发命令 |
 | POST | `/api/scenario/anomaly` | 注入异常（演示/验证） |
 | GET | `/api/plan` | 日前 LP |
@@ -233,10 +252,10 @@ PVSC-Agent/
 ## 下一步
 
 1. Agent Console 细节：会话筛选、trace 回放、工具卡直接重跑
-2. 五场景 + 指标 API + P95/Soak
+2. 五场景脚本 + P95/Soak + 证据包
 3. 异常检测 `anomaly.detected` + ack/close
 4. Q2–Q4：随机规划、滚动修正、实时电价
-5. 每日 token 预算 / 用量面板
+5. 每日 token 预算 / 超预算自动降级
 
 ## 待定
 

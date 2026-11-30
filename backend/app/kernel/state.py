@@ -24,6 +24,7 @@ class Vehicle:
     soc_start: float
     soc_target: float
     t_request: datetime
+    priority: bool = False
 
 
 @dataclass(slots=True)
@@ -39,6 +40,7 @@ class Session:
     cost_yuan: float = 0.0
     p_kw: float = 0.0
     t_done: datetime | None = None
+    eta_s: float | None = None
 
     @property
     def progress(self) -> float:

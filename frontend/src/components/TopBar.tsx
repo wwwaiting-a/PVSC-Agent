@@ -110,6 +110,15 @@ export default function TopBar() {
           </span>
         </button>
 
+        <a
+          className="report-link"
+          href="/api/report/daily.pdf"
+          download
+          title="下载当天仿真日报 PDF"
+        >
+          日报 PDF
+        </a>
+
         <button className={`pause ${paused ? 'on' : ''}`} onClick={toggle} disabled={ended}>
           {ended ? '已结束' : paused ? '继续' : '暂停'}
         </button>

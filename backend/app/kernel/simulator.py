@@ -155,6 +155,44 @@ class Simulator:
         self.record_control("clock.speed", {"speed": self.speed})
         return self.speed
 
+    def insert_vehicle(self) -> Vehicle:
+        """人工插单：创建一辆优先级车辆，插到队首并写事件。"""
+        if self.ended:
+            raise RuntimeError("simulation_horizon_reached")
+        if len(self.queue) >= self.queue_cap:
+            raise ValueError("queue_full")
+        v = self._make_vehicle()
+        v.priority = True
+        self.store.begin()
+        self._in_tx = True
+        try:
+            self.queue.insert(0, v)
+            self._count("arrivals")
+            self._count("accepted")
+            self._emit("session.requested", "ST-01", {
+                "vehicle_id": v.id,
+                "plate": v.plate,
+                "model": v.model_name,
+                "model_code": v.model_code,
+                "capacity_kwh": v.capacity_kwh,
+                "soc_start": v.soc_start,
+                "soc_target": v.soc_target,
+                "queue_len": len(self.queue),
+                "priority": True,
+                "inserted": True,
+            })
+            self.store.commit()
+        except Exception:
+            self.store.rollback()
+            if v in self.queue:
+                self.queue.remove(v)
+            self._pending.clear()
+            self._in_tx = False
+            raise
+        self._in_tx = False
+        self._publish()
+        return v
+
     def set_paused(self, paused: bool) -> bool:
         # 到期后不允许“继续”，只能重启进程重新开始
         if self.ended:
@@ -372,6 +410,8 @@ class Simulator:
                     "soc_start": v.soc_start,
                     "soc_target": v.soc_target,
                     "queue_len": len(self.queue),
+                    "priority": v.priority,
+                    "inserted": v.priority,
                 })
 
     def _make_vehicle(self) -> Vehicle:
@@ -442,6 +482,8 @@ class Simulator:
             "soc_target": v.soc_target,
             "wait_s": int((self.t_virtual - v.t_request).total_seconds()),
             "plug_in_s": PLUG_DELAY_S,
+            "priority": v.priority,
+            "inserted": v.priority,
         })
 
     # ------------------------------------------------------------------
@@ -464,10 +506,21 @@ class Simulator:
                 if self.t_virtual >= s.t_plug:
                     s.status = "charging"
                     ch.state = "charging"
+                    if s.eta_s is None:
+                        need_kwh = max(
+                            0.0,
+                            (s.vehicle.soc_target - s.soc) * s.vehicle.capacity_kwh,
+                        )
+                        power = max(
+                            1.0,
+                            min(s.vehicle.max_kw, ch.limit_kw or ch.rated_kw),
+                        )
+                        s.eta_s = need_kwh / power * 3600.0
                     self._emit("session.plugged", ch.id, {
                         "session_id": s.id,
                         "plate": s.vehicle.plate,
                         "soc_start": round(s.soc, 3),
+                        "eta_s": int(s.eta_s or 0),
                     })
                 continue
             if s.status != "charging":
@@ -519,6 +572,8 @@ class Simulator:
         ch.state = "done"
         ch.p = 0.0
         self._count("completed")
+        charge_s = int((self.t_virtual - s.t_plug).total_seconds())
+        eta_s = int(s.eta_s or 0)
         self._emit("session.completed", ch.id, {
             "session_id": s.id,
             "plate": s.vehicle.plate,
@@ -526,6 +581,9 @@ class Simulator:
             "cost_yuan": round(s.cost_yuan, 2),
             "soc_end": round(s.soc, 3),
             "duration_s": int((self.t_virtual - s.t_start).total_seconds()),
+            "charge_duration_s": max(0, charge_s),
+            "eta_s": eta_s,
+            "delay_s": max(0, charge_s - eta_s),
         })
 
     def _end_session(self, sid: str) -> None:
@@ -766,6 +824,7 @@ class Simulator:
                     {"plate": v.plate, "model_code": v.model_code,
                      "model": v.model_name, "color": v.color,
                      "arrived_at": _iso(v.t_request),
+                     "priority": v.priority,
                      "waited_s": int((self.t_virtual - v.t_request).total_seconds())}
                     for v in self.queue[:8]
                 ],

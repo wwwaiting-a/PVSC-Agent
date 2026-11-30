@@ -1,6 +1,6 @@
 # 命令、工具与 MVP Harness
 
-> 版本：0.4.0-policy ｜ 日期：2026-11-23
+> 版本：0.5.0-report ｜ 日期：2026-11-23
 > 代码：`backend/app/commands/`、`backend/app/tools/`、`backend/app/harness/`
 > 自检：`backend/tools/agent_check.py`
 
@@ -284,7 +284,20 @@ agent.final / agent.error
 - 设 `AGENT_AUTO_APPROVE=0` 后，会话会停在 `needs_approval`，等人工批准；
 - 会话失败不会影响内核，只记 `agent.error`。
 
-### 3.8 7 日时间窗
+### 3.8 暂停语义
+
+点击“暂停”后：
+
+- runner 不再 step；
+- watcher 不再读取/新建异常会话；
+- 进行中的会话在下一个安全点进入 `paused`，暂停期间不调用工具、不发通知；
+- 写 `agent.paused` / `agent.resumed` 事件；
+- 暂停期间新的 `/api/agent/run`、`/api/commands`、`/api/scenario/anomaly`、插单返回 409；
+- 点“继续”后会话从暂停点恢复。
+
+已经进入 HTTP 的外部通知无法撤回；暂停只保证“暂停后不再发起新的工具调用”。
+
+### 3.9 7 日时间窗
 
 `Simulator` 从 `SIM_START` 起算，默认 `horizon_days=7`：
 
@@ -295,13 +308,15 @@ agent.final / agent.error
 - 页面保留最终状态，可以查看 trace/事件流；
 - 重启后默认 `KERNEL_RESET=1`，从第 1 天重新开始。
 
-### 3.9 Agent Console（前端）
+### 3.10 Agent Console（前端）
 
 顶栏 `Agent` 按钮打开右侧抽屉，实时显示模型与 AUTO/MANUAL 状态。
 
 | 区域 | 功能 |
 |---|---|
 | 顶栏按钮 | 模型（`deepseek-flash` / `policy:offline`）+ AUTO/MANUAL |
+| Token 用量 | 总 / 本次 / 自动 / 手动 / 会话数 |
+| 审批模式 | 点“自动授权 / 人工审批”切换；写/外部动作立即停下等待批准 |
 | 巡检 | 输入指令 → `POST /api/agent/run` |
 | 场景 | 储能过温 / 桩故障 / 关口越限 → `POST /api/scenario/anomaly` |
 | 会话列表 | 最近 20 条，状态点、触发方式、时间、最终摘要 |
@@ -325,10 +340,15 @@ agent.final / agent.error
 |---|---|---|
 | GET | `/api/agent/config` | 模型、key 可用性、auto 配置、工具列表 |
 | GET | `/api/agent/tools` | 10 个工具的描述与 JSON Schema |
+| GET | `/api/agent/usage` | Token 用量汇总（总/本次/自动/手动） |
+| POST | `/api/agent/mode` | 切换自动授权 / 人工审批 |
 | POST | `/api/agent/run` | 手动触发会话 |
 | POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
 | GET | `/api/agent/sessions` | 最近会话摘要 |
 | GET | `/api/agent/sessions/{id}` | 完整会话/trace |
+| GET | `/api/metrics?day=` | 从事件日志重算当天指标 |
+| GET | `/api/report/daily.pdf` | 当天单页 PDF 日报 |
+| POST | `/api/kernel/queue/insert` | 插单到队首（priority） |
 | POST | `/api/commands` | 运维直接下发命令（operator） |
 | POST | `/api/scenario/anomaly` | 注入一条异常，用于演示/验证 |
 
