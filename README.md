@@ -5,6 +5,7 @@
 - 旧项目：`../PVSC-Twin`（保留不动，作为素材库与历史版本）
 - 新仓库：只继承**前端界面**和**LP 模型**，其余文档、证据、仿真内核全部舍弃
 - 目标架构：见 [ARCHITECTURE.md](ARCHITECTURE.md)
+- 当前成果、内核设计与领域异常定义：见 [docs/01-progress.md](docs/01-progress.md)
 
 ![内核实时界面](docs/kernel-live.png)
 
