@@ -97,6 +97,86 @@ export function describe(e: TwinEvent): EventLine | null {
         title: '需量控制触发',
         detail: `充电功率降至 ${(p.factor * 100).toFixed(0)}%`,
       }
+    case 'bess.override_cleared':
+      return {
+        tone: 'info',
+        title: '储能短期覆盖已到期',
+        detail: `目标 ${p.kw} kW 已恢复自动调度`,
+      }
+    case 'command.requested':
+      return {
+        tone: 'info',
+        title: `命令已提交：${p.action}`,
+        detail: `${p.actor ?? ''} · ${p.reason || '无说明'}`,
+      }
+    case 'command.verified':
+      return {
+        tone: 'ok',
+        title: `命令已生效：${p.action}`,
+        detail: `回读 ${JSON.stringify(p.observed ?? {})}`,
+      }
+    case 'command.rejected':
+      return {
+        tone: 'bad',
+        title: `命令被拒绝：${p.action}`,
+        detail: `${p.code} · ${p.message ?? ''}`,
+      }
+    case 'command.compensated':
+      return {
+        tone: 'warn',
+        title: `命令已回滚：${p.action ?? ''}`,
+        detail: '回读不一致，已恢复到下发前状态',
+      }
+    case 'agent.session.started':
+      return {
+        tone: 'info',
+        title: `Agent 会话开始 · ${p.trigger}`,
+        detail: `${p.model} · ${p.actor}`,
+      }
+    case 'agent.tool_call':
+      return {
+        tone: p.ok === false ? 'warn' : 'ok',
+        title: `Agent 调用 ${p.tool}`,
+        detail: `${p.ok ? '成功' : p.code ?? '失败'} · ${Math.round(p.ms ?? 0)} ms`,
+      }
+    case 'agent.proposal':
+      return {
+        tone: 'warn',
+        title: `Agent 提案待授权：${p.tool}`,
+        detail: `权限 ${p.permission} · ${JSON.stringify(p.args ?? {})}`,
+      }
+    case 'agent.approved':
+      return {
+        tone: 'ok',
+        title: `已授权 ${p.tool}`,
+        detail: `授权人 ${p.approved_by}`,
+      }
+    case 'agent.rejected':
+      return {
+        tone: 'warn',
+        title: `已拒绝 ${p.tool}`,
+        detail: `操作人 ${p.approved_by}`,
+      }
+    case 'agent.final':
+      return {
+        tone: 'ok',
+        title: 'Agent 处置完成',
+        detail: p.final,
+      }
+    case 'agent.error':
+      return {
+        tone: 'bad',
+        title: 'Agent 执行异常',
+        detail: p.error,
+      }
+    case 'notification.sent': {
+      const isCall = p.channel === 'phone'
+      return {
+        tone: p.status === 'failed' ? 'bad' : 'ok',
+        title: isCall ? `已拨打电话 ${p.to ?? ''}` : `已发送维修工单 ${p.ticket_id ?? ''}`,
+        detail: `${p.status}${p.simulated ? ' · 模拟通道' : ' · webhook'}`,
+      }
+    }
     case 'clock.speed':
       return { tone: 'info', title: `仿真倍速 ${p.speed}×` }
     case 'clock.paused':

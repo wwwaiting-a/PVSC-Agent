@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 — 2026-11-23
+
+命令、工具与 MVP Harness。
+
+### 新增
+- `app/commands/`：命令 schema、校验、幂等、回读、补偿、授权
+- `app/tools/`：11 个工具（6 读 + 3 写 + 2 外部），白名单 + JSON Schema + 权限
+- `app/harness/`：Session、DeepSeekAdapter、PolicyModel、权限门、trace、异常 watcher
+- 储能短期功率覆盖（`bess.override_*`，到期自动清除）
+- 充电桩限功率（`charger.limit_kw`）
+- 维修通知 / 电话：模拟通道 + 可选 webhook
+- 新增 API：`/api/agent/*`、`/api/commands`、`/api/scenario/anomaly`
+- 新增自检：`tools/agent_check.py`
+
+### 修复
+- Agent 多动作时逐个审批，不再"批准一个带出全部"
+- 无 API key 时自动退回 PolicyModel，并写 `agent.error`
+- 事件表 reset 时重置 `sqlite_sequence`，seq 从 1 开始
+- 命令目标校验：BESS 动作不能指向充电桩
+
 ## 0.2.0 — 2026-11-23
 
 孪生内核与事件流。

@@ -59,6 +59,7 @@ class Charger:
     total_kwh: float = 0.0
     blocked_until: datetime | None = None
     fault_id: str | None = None
+    limit_kw: float | None = None       # 命令下发的功率上限；None = 额定
 
     @property
     def available(self) -> bool:
@@ -73,6 +74,11 @@ class Bess:
     t_cell: float = STATION["bess_cell_c"]
     cycles: float = 0.0
     throughput_kwh: float = 0.0
+    # 命令下发的短期功率覆盖：>0 放电，<0 充电；到期自动失效
+    override_kw: float | None = None
+    override_until: datetime | None = None
+    override_by: str | None = None
+    override_reason: str = ""
 
 
 @dataclass(slots=True)

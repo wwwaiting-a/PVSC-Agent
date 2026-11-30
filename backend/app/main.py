@@ -25,7 +25,9 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .config import STATION, VEHICLES
+from .commands import Command, CommandExecutor
+from .config import AGENT, STATION, VEHICLES
+from .harness import AgentHarness, AnomalyWatcher, DeepSeekAdapter, PolicyModel
 from .kernel.bus import EventBus
 from .kernel.events import EVENT_TYPES
 from .kernel.runner import KernelRuntime
@@ -33,27 +35,56 @@ from .kernel.runtime import rt
 from .kernel.simulator import Simulator
 from .kernel.store import EventStore
 from .models.lp_plan import PLAN_PATH, build_day_ahead, load_plan
+from .tools import NotificationProvider, ToolRegistry, TwinTools
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist"
 DB_PATH = ROOT / "backend" / "data" / "kernel.db"
+TRACE_DIR = ROOT / "backend" / AGENT["trace_dir"]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     reset = os.getenv("KERNEL_RESET", "1") != "0"
+    auto_approve = os.getenv(
+        "AGENT_AUTO_APPROVE", "1" if AGENT["auto_approve"] else "0"
+    ) not in ("0", "false", "False")
+    auto_run = os.getenv(
+        "AGENT_AUTO_RUN", "1" if AGENT["auto_run"] else "0"
+    ) not in ("0", "false", "False")
+
     store = EventStore(DB_PATH, reset=reset)
     bus = EventBus()
     sim = Simulator(store, bus)
     runner = KernelRuntime(sim, bus)
+    commands = CommandExecutor(sim)
+    provider = NotificationProvider(sim)
+    tools = ToolRegistry()
+    TwinTools(sim, store, commands, provider).register(tools)
+
+    policy = PolicyModel(sim)
+    ds = DeepSeekAdapter()
+    model = ds if ds.available else policy
+    max_steps = int(os.getenv("AGENT_MAX_STEPS", str(AGENT["max_steps"])))
+    harness = AgentHarness(sim, store, tools, model, fallback=policy,
+                           trace_dir=TRACE_DIR, max_steps=max_steps)
+    watcher = AnomalyWatcher(harness, store, auto_approve=auto_approve)
 
     rt.store, rt.bus, rt.sim, rt.runner = store, bus, sim, runner
+    rt.commands, rt.tools, rt.provider = commands, tools, provider
+    rt.harness, rt.watcher, rt.auto_approve = harness, watcher, auto_approve
+
     runner.start()
+    if auto_run:
+        watcher.start()
     print(f"[kernel] ready  t={sim.t_virtual.isoformat(timespec='seconds')}  "
           f"events={store.last_seq()}  reset={reset}")
+    print(f"[agent] model={model.name}  auto_run={auto_run}  "
+          f"auto_approve={auto_approve}  tools={len(tools.names())}")
     try:
         yield
     finally:
+        await watcher.stop()
         await runner.stop()
         store.close()
 
@@ -77,11 +108,12 @@ def _need_kernel() -> None:
 async def health() -> dict:
     return {
         "ok": True,
-        "stage": "kernel",
+        "stage": "harness",
         "plan_ready": PLAN_PATH.exists(),
         "t_virtual": rt.sim.t_virtual.isoformat(timespec="seconds") if rt.sim else None,
         "last_seq": rt.store.last_seq() if rt.store else 0,
         "clients": rt.bus.client_count if rt.bus else 0,
+        "agent_model": getattr(rt.harness.model, "name", None) if rt.harness else None,
         "t_server": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
 
@@ -233,6 +265,100 @@ def compat_dispatch(body: DispatchBody) -> dict:
     # LP 调度还没接到内核；先返回当前模式，避免旧前端按钮报错。
     return {"mode": "rule", "requested": body.mode,
             "note": "LP dispatch 将在 tools 层接入"}
+
+
+# ---------------------------------------------------------------- Agent / 命令
+class AgentRunBody(BaseModel):
+    prompt: str | None = None
+    trigger: str = "manual"
+    anomaly_id: str | None = None
+    auto_approve: bool | None = None
+    actor: str = "operator"
+
+
+class AgentApproveBody(BaseModel):
+    session_id: str
+    approve: bool = True
+    approved_by: str = "operator"
+
+
+@app.get("/api/agent/tools")
+def agent_tools() -> list[dict]:
+    _need_kernel()
+    return rt.tools.describe()
+
+
+@app.get("/api/agent/config")
+def agent_config() -> dict:
+    _need_kernel()
+    model = rt.harness.model
+    return {
+        "model": getattr(model, "name", model.__class__.__name__),
+        "model_available": bool(getattr(model, "available", True)),
+        "auto_approve": rt.auto_approve,
+        "max_steps": rt.harness.max_steps,
+        "tools": rt.tools.names(),
+        "maintenance_webhook": bool(rt.provider.maintenance_url),
+        "phone_webhook": bool(rt.provider.phone_url),
+    }
+
+
+@app.post("/api/agent/run")
+async def agent_run(body: AgentRunBody) -> dict:
+    _need_kernel()
+    auto = rt.auto_approve if body.auto_approve is None else body.auto_approve
+    return await rt.harness.run(
+        body.prompt, trigger=body.trigger, anomaly_id=body.anomaly_id,
+        auto_approve=auto, actor=body.actor,
+    )
+
+
+@app.post("/api/agent/approve")
+async def agent_approve(body: AgentApproveBody) -> dict:
+    _need_kernel()
+    return await rt.harness.approve(
+        body.session_id, approve=body.approve, approved_by=body.approved_by,
+    )
+
+
+@app.get("/api/agent/sessions")
+def agent_sessions(limit: int = Query(20, ge=1, le=100)) -> list[dict]:
+    _need_kernel()
+    return rt.harness.list_sessions(limit)
+
+
+@app.get("/api/agent/sessions/{session_id}")
+def agent_session(session_id: str) -> dict:
+    _need_kernel()
+    session = rt.harness.get_session(session_id)
+    if session is None:
+        raise HTTPException(404, "session not found")
+    return session
+
+
+@app.post("/api/commands")
+async def run_command(cmd: Command) -> dict:
+    _need_kernel()
+    return rt.commands.execute(cmd).model_dump()
+
+
+class AnomalyInjectBody(BaseModel):
+    kind: str
+    subject: str | None = None
+    duration_s: int | None = None
+
+
+@app.post("/api/scenario/anomaly")
+async def inject_anomaly(body: AnomalyInjectBody) -> dict:
+    """场景/演示注入：直接生成一条异常，之后由 watcher 触发 Agent。"""
+    _need_kernel()
+    try:
+        anomaly = rt.sim.inject_anomaly(
+            body.kind, subject=body.subject, duration_s=body.duration_s,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return anomaly.to_dict()
 
 
 # ---------------------------------------------------------------- SSE

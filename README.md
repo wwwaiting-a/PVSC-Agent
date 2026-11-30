@@ -4,171 +4,193 @@
 
 - 旧项目：`../PVSC-Twin`（保留不动，作为素材库与历史版本）
 - 新仓库：只继承**前端界面**和**LP 模型**，其余文档、证据、仿真内核全部舍弃
-- 目标架构：见 [ARCHITECTURE.md](ARCHITECTURE.md)
-- 当前成果、内核设计与领域异常定义：见 [docs/01-progress.md](docs/01-progress.md)
+- 目标架构：[ARCHITECTURE.md](ARCHITECTURE.md)
+- 当前成果与内核/异常定义：[docs/01-progress.md](docs/01-progress.md)
+- 命令/工具/Harness：[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 
-![内核实时界面](docs/kernel-live.png)
+![实时界面](docs/kernel-live.png)
 
-## 当前状态（0.2.0 · 内核）
+![Harness 实时事件](docs/harness-live.png)
+
+## 当前状态（0.3.0 · Harness）
 
 | 部分 | 状态 |
 |---|---|
-| 日前 LP（96 段 × 15 min） | ✅ 已解耦，可独立求解 |
 | 孪生内核（时钟/到达/会话/储能/异常） | ✅ 单步一个事务，异常隔离 |
-| 事件流（SQLite append-only + SSE） | ✅ REST 增量拉取 + SSE 实时推送 |
-| 继承的前端（3D + 看板 + 事件流） | ✅ 已通过兼容接口实时显示 |
-| 命令执行器 / 工具层 / Harness | ⬜ 下一步 |
-| LLM 接入 | ⬜ 下一步 |
+| 事件流（SQLite append-only + SSE） | ✅ REST 增量 + SSE 实时 |
+| 继承的前端（3D + 看板 + 事件流） | ✅ 已接实时数据 |
+| 命令执行器（校验/回读/幂等/补偿） | ✅ 3 个写动作 |
+| 工具层（11 个工具） | ✅ 读写/外部工具，白名单 + schema |
+| MVP Harness（Session/Model/Permission/Trace） | ✅ 可跑 |
+| DeepSeek / OpenAI 兼容适配 | ✅ 有 key 用 LLM；无 key 走 PolicyModel |
+| 维修通知 / 电话 | ✅ 模拟通道 + 可选 webhook |
+| 异常检测 / 确认 / 关闭 | ⬜ 未做 |
+| Agent Console UI | ⬜ 未做 |
 
-> 0.2 已经能实时跑：3D 场景、KPI、充电桩、排队、事件流、随机异常。
-> 但还不是 Agent 中心——命令、工具、审批、trace 还没做。
+> 0.3 已经能端到端跑：异常 → watcher → Agent 会话 → 维修通知/电话 → 储能/桩命令 → 回读 → trace。
+> 角色仍是"演示可用"，不是生产系统。
 
 ## 快速开始
 
-一键启动（前端未构建时先构建，然后起后端）：
-
 ```powershell
+cd "D:\DSH Workspace\PVSC-Agent"
 .\start.cmd
+# http://127.0.0.1:8000
 ```
 
 如果 PowerShell 拦截未签名脚本，`start.cmd` 会只对本次调用绕过执行策略。
-也可以手动：`powershell -ExecutionPolicy Bypass -File .\start.ps1`。
 
-打开 <http://127.0.0.1:8000>。
+> 默认每次启动清空事件表（`KERNEL_RESET=1`）；保留历史：`$env:KERNEL_RESET="0"`。
 
-> 内核默认每次启动清空事件表（`KERNEL_RESET=1`）。想保留历史：`$env:KERNEL_RESET="0"`。
+### 接 DeepSeek 4.1 flash
 
-## 内核做了什么
-
-### 1. 事件流是事实，状态是投影
-
-- 一张 `event_log` 表，`seq` 自增，只追加不修改
-- 一次 `step()` = 一个 SQLite 事务；提交成功后才把事件推给 SSE
-- 单步失败：回滚 → 写一条 `kernel.error` → 再抛出，前端不会看到"半提交"的状态
-- SSE 支持 `Last-Event-ID` 续传，断线按 `seq` 补齐
-
-事件类型（`app/kernel/events.py` 注册，写错类型会直接拒绝）：
-
-```
-session.requested / rejected / started / plugged / completed / ended / aborted
-charger.state_changed / bess.state_changed
-anomaly.raised / anomaly.cleared
-station.derated / state.snapshot / kernel.error
-clock.speed / clock.paused
+```powershell
+$env:DEEPSEEK_API_KEY="sk-..."
+$env:DEEPSEEK_BASE_URL="https://api.deepseek.com"
+$env:DEEPSEEK_MODEL="deepseek-4.1-flash"   # 换成你账号下的实际 model id
+$env:AGENT_AUTO_APPROVE="1"                # 0 = 每个写动作都要人工批准
+.\start.cmd
 ```
 
-### 2. 车辆到达：非齐次泊松 + 需求因子 + 三层护栏
+没有 key 也能完整运行：Harness 自动退回确定性 `PolicyModel`。
 
-`app/kernel/arrivals.py`：
+## 分层
 
-- 基础到达率按小时给出（早晚高峰），乘一个**每小时的随机需求因子**（0.78–1.22）
-- **拥挤反馈**：队列 ≥1 → ×0.8；≥3 → ×0.5；≥6 → ×0.15；全空 → ×1.15
-- **硬护栏**：单 tick 上限、任意 10 分钟 ≤8 辆、任意小时 ≤24 辆
-- 队列上限 8 辆，再来的车记 `session.rejected`（压力场景会触发）
+```
+L4 交互面     旧前端（3D/看板/事件流）        ← 已接
+L3 Harness    Session / Model / Permission / Trace / Watcher  ← 0.3 MVP
+L2 Tools      11 个工具 + 场景注入             ← 0.3
+L1 Kernel     时钟 / 状态 / 事件 / 命令执行器  ← 0.2/0.3
+L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
+```
 
-效果（7 天自检）：单日 101–120 辆，最大排队 6，10 分钟峰值 7，无尖峰。
+- Agent 不直接改世界，只能调工具；
+- 写工具只能走 `CommandExecutor`（校验 → 应用 → 回读 → 补偿）；
+- 读工具自动执行；写/外部工具需要授权；
+- 所有工具调用、审批、命令、通知都落事件与 trace。
 
-### 3. 异常是随机事件，也是世界状态
+## 内核
 
-`app/kernel/anomalies.py`，每天期望 6 条，最多同时 2 条：
+### 事件流
+
+- `event_log(seq, t_virtual, t_wall, type, subject, payload, mode)` 只追加
+- 一个 `step()` = 一个 SQLite 事务；提交成功后才推 SSE
+- 单步失败：回滚 → 写 `kernel.error` → 抛出；runner 继续
+- SSE 支持 `Last-Event-ID` 续传
+
+### 车辆到达
+
+非齐次泊松 + 每小时需求因子（0.78–1.22）+ 拥挤反馈 + 三层护栏：
+
+- 任意 10 分钟 ≤8 辆、任意小时 ≤24 辆、单 tick 上限
+- 队列上限 8；满了记 `session.rejected`
+- 7 天自检：单日 101–120 辆，最大排队 6，10 分钟峰值 7
+
+### 异常
+
+每天期望 6 条、同时最多 2 条：
 
 | 异常 | 影响 | 时长 |
 |---|---|---|
-| `charger.fault` | 某台桩停用，正在充的会话中止 | 5–20 min |
+| `charger.fault` | 桩停用，正在充的会话中止 | 5–20 min |
 | `bess.over_temp` | PCS 降额到 25% | 10–30 min |
 | `pv.cloud_drop` | 光伏出力 ×0.35 | 5–15 min |
 | `grid.overload` | 充电负荷 ×0.70 | 2–10 min |
 
-每条异常都有 `anomaly.raised` / `anomaly.cleared`，并同步改设备状态；
-异常 ID 按计数器生成，不依赖 `uuid`，所以**同种子完全可复现**。
+异常 ID 用计数器，同种子事件流完全可复现。**当前是注入式，不是检测式**。
 
-### 4. 随机流互相独立
+## 命令、工具、Harness
 
-`SeedSequence` 派生 5 条流：`arrivals / vehicle / anomaly / weather / misc`。
-换异常策略不会改变车流，A/B 对比才公平。
+### 命令（3 个）
+
+| 动作 | 作用 |
+|---|---|
+| `set_bess_power` | 储能短期功率覆盖（正放/负充，60–3600 s） |
+| `clear_bess_override` | 清除覆盖，回自动调度 |
+| `set_charger_limit` | 单桩功率上限 0–120 kW |
+
+生命周期：`requested → validated → applied → verified`，失败走 `rejected` 或 `compensated`。
+支持幂等键、回读校验、不一致回滚；Agent 写命令必须有 `approved_by`。
+
+### 工具（11 个）
+
+读：`read_state`、`read_series`、`list_events`、`get_metrics`、`read_anomalies`、`solve_plan`
+写：`set_bess_power`、`set_charger_limit`、`clear_bess_override`
+外部：`notify_maintenance`、`place_call`
+
+详见 [docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)。
+
+### Harness
+
+- 一次会话：`observe → model.chat → tool_calls → 授权/执行 → tool result → 最终文本`
+- `DeepSeekAdapter`（OpenAI 兼容 function calling）+ `PolicyModel` 离线兜底
+- 权限门：读自动；写/外部未授权返回 `needs_approval`
+- trace：`backend/data/traces/{session_id}.json`
+- watcher：每 2 秒看 `anomaly.raised`，自动开会话；`AGENT_AUTO_APPROVE=0` 时等待人工批准
 
 ## 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/health` | 存活、虚拟时间、seq、SSE 客户端数 |
-| GET | `/api/kernel/state` | 全量快照（`/api/state` 为兼容别名） |
-| GET | `/api/kernel/events?since=&limit=` | 按 seq 增量拉事件 |
-| GET | `/api/kernel/stats` | 事件统计、到达护栏、异常计数 |
-| GET | `/api/kernel/stream` | SSE：`event` + `state`（`/api/stream` 兼容别名） |
-| GET | `/api/series?metrics=p_pv,p_ev,p_bess,p_grid` | 从 `state.snapshot` 组曲线 |
-| POST | `/api/kernel/speed` | `{"speed":60}` |
-| POST | `/api/kernel/pause` | `{"paused":true}` |
-| GET | `/api/plan` | 继承的日前 LP |
-| GET | `/api/catalog` | 站级参数、车型、桩位、事件类型 |
-
-旧前端的 `/api/control/speed`、`/api/control/pause`、`/api/control/dispatch` 也保留了兼容路径。
+| GET | `/api/health` | 存活、虚拟时间、seq、模型名 |
+| GET | `/api/kernel/state` | 全量快照（`/api/state` 兼容） |
+| GET | `/api/kernel/events?since=&limit=` | 增量事件 |
+| GET | `/api/kernel/stream` | SSE（`/api/stream` 兼容） |
+| GET | `/api/series?metrics=...` | 从快照组曲线 |
+| POST | `/api/kernel/speed` / `pause` | 倍速 / 暂停 |
+| GET | `/api/agent/config` | 模型、key 可用性、auto 配置 |
+| GET | `/api/agent/tools` | 工具 schema |
+| POST | `/api/agent/run` | 手动触发会话 |
+| POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
+| GET | `/api/agent/sessions` | 会话摘要 |
+| POST | `/api/commands` | 运维直接下发命令 |
+| POST | `/api/scenario/anomaly` | 注入异常（演示/验证） |
+| GET | `/api/plan` | 日前 LP |
 
 ## 自检
 
 ```powershell
 cd backend
-python tools/kernel_check.py
+python tools/kernel_check.py    # 7 天事件流/到达/异常/可复现/压力
+python tools/agent_check.py     # 命令/工具/权限/异常处置/trace/LLM 兜底
+python -m app.harness.cli --prompt "请检查当前运行状态" --auto-approve
 ```
 
-会跑 7 天仿真并检查：
-
-- seq 严格递增 / 无重复 / 类型合法 / 无 `kernel.error`
-- 单日到达 70–180、10 分钟 ≤8、小时 ≤24、排队 ≤8
-- 异常有 raise 有 clear、时长在配置区间、同时 ≤2
-- 会话终态可解释、完成会话 SOC 达标
-- **同种子事件流完全一致**，换种子不同
-- 压力场景（到达 ×6、队列 4）触发拒绝但队列仍受控
-
-离线看一天的事件流：
-
-```powershell
-python -m app.kernel.demo --hours 24
-```
-
-自检结果另存一份：[docs/kernel-check.txt](docs/kernel-check.txt)。
+证据：[docs/kernel-check.txt](docs/kernel-check.txt)、[docs/agent-check.txt](docs/agent-check.txt)。
 
 ## 目录
 
 ```
 PVSC-Agent/
-├─ ARCHITECTURE.md            Agent Harness 目标架构
+├─ ARCHITECTURE.md
 ├─ CHANGELOG.md
-├─ start.cmd / start.ps1      一键启动
+├─ start.cmd / start.ps1
 ├─ backend/
 │  ├─ app/
-│  │  ├─ config.py            站级参数、电价、车型、内核参数
-│  │  ├─ main.py              最小 API（kernel + LP + 静态托管）
-│  │  ├─ kernel/
-│  │  │  ├─ events.py         事件类型与 Event
-│  │  │  ├─ store.py          SQLite append-only
-│  │  │  ├─ bus.py            SSE 扇出
-│  │  │  ├─ random.py         独立随机流
-│  │  │  ├─ arrivals.py       到达模型与护栏
-│  │  │  ├─ anomalies.py      异常引擎
-│  │  │  ├─ state.py          状态对象
-│  │  │  ├─ simulator.py      仿真主循环
-│  │  │  ├─ runner.py         实时运行器
-│  │  │  └─ demo.py           CLI
-│  │  └─ models/
-│  │     └─ lp_plan.py        日前 LP（继承，已解耦）
-│  ├─ tools/kernel_check.py   内核自检
-│  ├─ data/                   运行产物（gitignore）
+│  │  ├─ config.py            站级参数、内核/Agent 参数
+│  │  ├─ main.py              API（kernel + agent + commands + 静态托管）
+│  │  ├─ kernel/             时钟/事件/到达/异常/仿真/SSE
+│  │  ├─ commands/           schema、执行器、回读、补偿
+│  │  ├─ tools/              注册表、内置工具、通知/电话
+│  │  ├─ harness/            session/model/policy/permission/trace/watcher
+│  │  └─ models/lp_plan.py   继承的日前 LP
+│  ├─ tools/                 kernel_check.py / agent_check.py
+│  ├─ data/                  kernel.db、traces（gitignore）
 │  └─ requirements.txt
-├─ frontend/                  继承的 3D 与面板（已接内核）
-└─ docs/kernel-live.png       实时界面截图
+├─ frontend/                 继承的 3D 与面板
+└─ docs/                     01 成果、02 命令/工具/Harness、截图、自检
 ```
 
 ## 下一步
 
-1. `commands`：命令 schema、前置校验、回读、幂等、补偿
-2. `tools`：只读工具 + `solve_plan`，把 LP 接进内核
-3. `harness`：Session、PolicyModel（无 LLM 也能跑）、权限门、trace
-4. 接 LLM：`ModelAdapter`，跑通"观察→提案→授权→执行→回读"
-5. 五场景 + 指标 + trace 回放
+1. Agent Console UI：会话、工具卡、审批卡、trace 时间线
+2. DeepSeek 4.1 flash 联调与工具提示词调优
+3. 异常检测 `anomaly.detected` + ack/close
+4. Q2–Q4：随机规划、滚动修正、实时电价
+5. 五场景 + 指标 API + P95/Soak
 
 ## 待定
 
-- LLM 用哪家（DeepSeek / OpenAI / 本地 Ollama / 暂无）
+- DeepSeek 4.1 flash 的实际 model id / key
 - 答辩时间
 - 对象保留充电站 3D，还是换成论文的小区微网

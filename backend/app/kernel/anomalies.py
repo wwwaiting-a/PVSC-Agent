@@ -149,3 +149,39 @@ class AnomalyEngine:
             if a.id == anomaly_id:
                 return a
         return None
+
+    def force(self, kind: str, now: datetime, charger_ids: list[str], *,
+              subject: str | None = None,
+              duration_s: int | None = None) -> Anomaly:
+        """人工/场景注入：跳过概率，直接生成一条异常。"""
+        if kind not in ANOMALY_SPECS:
+            raise ValueError(f"未知异常类型: {kind}")
+        spec = ANOMALY_SPECS[kind]
+        if duration_s is None:
+            lo, hi = spec["duration"]
+            duration_s = int(self.rng.integers(int(lo), int(hi)))
+        duration_s = max(10, int(duration_s))
+
+        if subject is None:
+            if kind == "charger.fault":
+                busy = {a.subject for a in self.active}
+                candidates = [c for c in charger_ids if c not in busy]
+                if not candidates:
+                    raise ValueError("没有可注入故障的空闲充电桩")
+                subject = str(self.rng.choice(candidates))
+            else:
+                subject = SUBJECT_OF[kind]
+
+        a = Anomaly(
+            id=f"anom_{self.raised_total + 1:05d}",
+            kind=kind,
+            subject=subject,
+            severity=str(spec["severity"]),
+            detail=str(spec["detail"]),
+            raised_at=now,
+            until=now + timedelta(seconds=duration_s),
+            duration_s=duration_s,
+        )
+        self.active.append(a)
+        self.raised_total += 1
+        return a

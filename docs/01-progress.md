@@ -1,13 +1,14 @@
 # PVSC-Agent 当前成果与内核设计
 
-> 版本：0.2.0-kernel ｜ 日期：2026-11-23
-> 对应提交：`c9f8213`（tag `v0.2.0-kernel`）+ `54161d4`（文档/证据）
+> 版本：0.3.0-harness ｜ 日期：2026-11-23
 > 仓库：`D:\DSH Workspace\PVSC-Agent`
+> 0.3 追加：commands / tools / MVP Harness 已实现，详见 [02-commands-tools-harness.md](02-commands-tools-harness.md)。
 
 ## 0. 一页速览
 
 新仓库只继承旧项目的**前端界面**和**日前 LP 模型**，其余文档、证据、旧仿真内核全部舍弃。
-0.2 完成了**孪生内核**：虚拟时钟、SQLite 事件流、SSE、车辆到达控制、充电会话、储能、随机异常、状态快照，并把旧前端接回实时数据。
+0.2 完成**孪生内核**：虚拟时钟、SQLite 事件流、SSE、车辆到达控制、充电会话、储能、随机异常、状态快照，并把旧前端接回实时数据。
+0.3 完成**命令层、工具层、MVP Harness**：命令校验/回读/幂等/补偿、11 个工具、DeepSeek 适配器、PolicyModel 兜底、权限门、trace、异常 watcher、维修通知与电话（模拟/webhook）。
 
 | 能力 | 状态 |
 |---|---|
@@ -16,8 +17,13 @@
 | 孪生内核（时钟/到达/会话/储能/异常） | ✅ 0.2 完成 |
 | 事件流（append-only + SSE） | ✅ 完成 |
 | 领域异常（注入 + 生命周期） | ✅ 完成（**注入式，不是检测式**） |
-| 命令执行器 / 工具层 / Agent Harness | ⬜ 未做 |
-| LLM 接入 | ⬜ 未做 |
+| 命令执行器（校验/回读/幂等/补偿） | ✅ 0.3 完成 |
+| 工具层（11 个工具） | ✅ 0.3 完成 |
+| Agent Harness（Session/Model/Permission/Trace） | ✅ 0.3 MVP |
+| DeepSeek / OpenAI 兼容适配 | ✅ 适配器完成；无 key 时 PolicyModel 兜底 |
+| 维修通知 / 电话 | ✅ 模拟通道 + 可选 webhook |
+| 异常检测 / 确认 / 关闭 | ⬜ 未做 |
+| Agent Console UI | ⬜ 未做 |
 
 ![实时界面](kernel-live.png)
 
@@ -46,11 +52,10 @@
 
 ### 1.3 还没做什么
 
-- 命令执行器（前置校验、回读、幂等、补偿）
-- 工具层（只读工具、`solve_plan`、场景注入）
-- Agent Harness（Session、PolicyModel、ModelAdapter、权限门、trace）
 - **异常检测**（当前异常是随机注入，不是从遥测里判断出来的）
 - 异常确认 / 关闭 / 升级
+- Agent Console UI（目前用 API / CLI 看会话与 trace）
+- 真实 DeepSeek 4.1 flash 联调（需要 API key）
 - Q2–Q4 优化模型、滚动重规划
 - 指标 API、五场景脚本、P95/Soak
 
@@ -58,13 +63,13 @@
 
 ## 2. 架构与代码地图
 
-目标架构仍是 Agent 中心，但 0.2 只完成了最底下两层：
+目标架构仍是 Agent 中心，0.3 已经补到 L3：
 
 ```
 L4 交互面     旧前端（3D/看板/事件流）        ← 已接
-L3 Harness    Session/Model/Permission/Trace   ← 未做
-L2 Tools      只读工具 / solve_plan            ← 未做
-L1 Kernel     时钟/状态/事件/命令执行器        ← 0.2 完成（命令部分未做）
+L3 Harness    Session/Model/Permission/Trace   ← 0.3 MVP
+L2 Tools      11 个工具 + 场景注入             ← 0.3
+L1 Kernel     时钟/状态/事件/命令执行器        ← 0.2/0.3
 L0 World      光伏/储能/充电/负荷模型          ← 0.2 最小实现
 ```
 
@@ -84,6 +89,10 @@ L0 World      光伏/储能/充电/负荷模型          ← 0.2 最小实现
 | 运行时单例 | `backend/app/kernel/runtime.py` | 给 API 层用 |
 | CLI | `backend/app/kernel/demo.py` | 离线跑一天并打印摘要 |
 | 自检 | `backend/tools/kernel_check.py` | 完整性/到达/异常/可复现/压力 |
+| 命令层 | `backend/app/commands/` | schema、校验、幂等、回读、补偿 |
+| 工具层 | `backend/app/tools/` | 白名单、JSON Schema、读写权限、通知/电话 |
+| Harness | `backend/app/harness/` | Session、Model、Policy、Permission、Trace、Watcher |
+| 自检 | `backend/tools/agent_check.py` | 命令/工具/权限/异常处置/trace |
 
 ---
 
@@ -436,21 +445,24 @@ $env:KERNEL_RESET="0"
 ### 当前限制
 
 - 异常是注入式，不是检测式
-- 无命令执行器、工具层、Harness、LLM
+- 没有 Agent Console UI；目前通过 `/api/agent/*`、CLI、事件流查看会话与 trace
+- 真实 DeepSeek 4.1 flash 还没联调（需要 API key；无 key 时走 PolicyModel）
 - 只有 Q1 日前 LP，没有 Q2–Q4、滚动重规划
 - 无指标 API、五场景脚本、P95/Soak
 - 无异常确认/关闭/升级
 - active 异常不跨重启恢复
-- 没有认证/权限；写操作还没有统一入口
+- 本地演示无认证；写操作已统一走 commands/tools，但 API 层没有登录/角色
 
 ### 下一步（按优先级）
 
-1. **`commands`**：命令 schema、前置校验、dry-run、回读、幂等、补偿
-2. **`tools`**：`read_state` / `read_series` / `list_events` / `solve_plan` / `inject_fault`
-3. **`harness`**：Session、PolicyModel（无 LLM 也能跑）、权限门、trace
-4. **异常检测**：`anomaly.detected` + `source` + 规则/统计检测 + ack/close
-5. **接 LLM**：`ModelAdapter`，跑通“观察 → 提案 → 授权 → 执行 → 回读”
-6. **五场景 + 指标 + trace 回放**
+1. **Agent Console UI**：会话列表、工具卡、审批卡、trace 时间线
+2. **真实 LLM 联调**：DeepSeek 4.1 flash + 工具调优 + 失败兜底演练
+3. **异常检测**：`anomaly.detected` + `source` + 规则/统计检测 + ack/close
+4. **Q2–Q4**：两阶段随机、滚动修正、实时电价
+5. **五场景 + 指标 API + trace 回放**
+6. **认证与角色**：operator / viewer / agent 的权限边界
+
+> 0.3 的命令/工具/Harness 细节见 [02-commands-tools-harness.md](02-commands-tools-harness.md)。
 
 ---
 
@@ -464,10 +476,19 @@ session.requested / session.rejected
 session.started / session.plugged
 session.completed / session.ended / session.aborted
 
-charger.state_changed / bess.state_changed
+charger.state_changed / bess.state_changed / bess.override_cleared
 anomaly.raised / anomaly.cleared
 station.derated
 state.snapshot
+
+command.requested / command.validated / command.applied
+command.verified / command.rejected / command.compensated
+
+agent.session.started / agent.step / agent.tool_call
+agent.proposal / agent.approved / agent.rejected
+agent.final / agent.error
+
+notification.sent
 ```
 
 ## 附录 B：关键参数

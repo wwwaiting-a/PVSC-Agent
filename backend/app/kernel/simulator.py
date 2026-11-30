@@ -100,18 +100,50 @@ class Simulator:
                 self.bus.publish({"kind": "event", "data": ev.to_dict()})
         self._pending.clear()
 
-    def record_control(self, type_: str, payload: dict, subject: str = "SYS") -> Event:
-        """控制类事件（速度/暂停）不在 step 内，单独开事务。"""
+    def record_events(self, entries: list[tuple[str, str, dict]]) -> list[Event]:
+        """在 step 之外写一批事件（命令/Agent/通知用），一个事务。"""
+        if self._in_tx:
+            raise RuntimeError("record_events 不能在 step 事务中调用")
         self.store.begin()
         try:
-            ev = self._emit(type_, subject, payload)
+            events = [self._emit(t, subject, payload) for t, subject, payload in entries]
             self.store.commit()
         except Exception:
             self.store.rollback()
             self._pending.clear()
             raise
         self._publish()
-        return ev
+        return events
+
+    def record_control(self, type_: str, payload: dict, subject: str = "SYS") -> Event:
+        """控制类事件（速度/暂停）不在 step 内，单独开事务。"""
+        return self.record_events([(type_, subject, payload)])[0]
+
+    def inject_anomaly(self, kind: str, *, subject: str | None = None,
+                       duration_s: int | None = None):
+        """人工/场景注入一条异常：改状态 + 写 anomaly.raised，一个事务。"""
+        if self._in_tx:
+            raise RuntimeError("inject_anomaly 不能在 step 事务中调用")
+        self.store.begin()
+        self._in_tx = True
+        anomaly = None
+        try:
+            anomaly = self.anomalies.force(
+                kind, self.t_virtual, [c.id for c in self.chargers],
+                subject=subject, duration_s=duration_s,
+            )
+            self._emit("anomaly.raised", anomaly.subject, anomaly.raised_payload())
+            self._apply_anomaly(anomaly)
+            self._sync_effects()
+            self.store.commit()
+        except Exception:
+            self.store.rollback()
+            self._pending.clear()
+            self._in_tx = False
+            raise
+        self._in_tx = False
+        self._publish()
+        return anomaly
 
     def set_speed(self, speed: float) -> float:
         self.speed = max(1.0, min(900.0, float(speed)))
@@ -221,6 +253,10 @@ class Simulator:
             self._emit("anomaly.cleared", a.subject, a.cleared_payload())
 
         eff = self.anomalies.effects()
+        self._sync_effects(eff)
+
+    def _sync_effects(self, eff: dict | None = None) -> None:
+        eff = eff or self.anomalies.effects()
         self._pv_factor = float(eff["pv_factor"])
         self._bess_factor = float(eff["bess_factor"])
         self._ev_factor = float(eff["ev_factor"])
@@ -403,7 +439,8 @@ class Simulator:
             if s.status != "charging":
                 ch.p = 0.0
                 continue
-            raw[s.id] = min(ch.rated_kw, s.vehicle.max_kw) * charge_curve(s.soc)
+            limit = ch.limit_kw if ch.limit_kw is not None else ch.rated_kw
+            raw[s.id] = min(ch.rated_kw, s.vehicle.max_kw, limit) * charge_curve(s.soc)
 
         p_ev_raw = sum(raw.values())
         headroom = TRANSFORMER_KW - (p_ev_raw + STATION["aux_kw"] - self.pv_p)
@@ -523,12 +560,26 @@ class Simulator:
         kw_dis = min(p_max, room_dis * 3600.0 / max(dt, 1e-6))
 
         target = 0.0
-        if period == "valley" and b.soc < 0.80:
-            target = -min(kw_ch, max(0.0, TRANSFORMER_KW - net))
-        elif period == "peak" and net > 0 and b.soc > 0.15:
-            target = min(kw_dis, net)
-        elif net < -5 and b.soc < 0.90:
-            target = -min(kw_ch, -net)
+        override_active = (b.override_until is not None
+                           and self.t_virtual < b.override_until)
+        if override_active:
+            # 命令覆盖：短期按下发目标走，仍然受 SOC 边界与功率上限约束
+            target = float(b.override_kw or 0.0)
+        else:
+            if b.override_until is not None:
+                old = b.override_kw
+                b.override_kw = None
+                b.override_until = None
+                b.override_by = None
+                b.override_reason = ""
+                self._emit("bess.override_cleared", "BESS-01",
+                           {"kw": old, "reason": "expired"})
+            if period == "valley" and b.soc < 0.80:
+                target = -min(kw_ch, max(0.0, TRANSFORMER_KW - net))
+            elif period == "peak" and net > 0 and b.soc > 0.15:
+                target = min(kw_dis, net)
+            elif net < -5 and b.soc < 0.90:
+                target = -min(kw_ch, -net)
 
         target = max(-kw_ch, min(kw_dis, target))
         step_kw = 80.0 * dt
@@ -613,6 +664,7 @@ class Simulator:
                 "state": ch.state,
                 "p": round(ch.p, 1),
                 "rated_kw": ch.rated_kw,
+                "limit_kw": ch.limit_kw,
                 "session": None if s is None else {
                     "id": s.id,
                     "plate": s.vehicle.plate,
@@ -648,7 +700,13 @@ class Simulator:
             "bess": {"soc": round(self.bess.soc, 4), "p": round(self.bess.p, 1),
                      "state": self.bess.state, "t_cell": round(self.bess.t_cell, 1),
                      "cycles": round(self.bess.cycles, 3),
-                     "factor": self._bess_factor},
+                     "factor": self._bess_factor,
+                     "override": None if self.bess.override_kw is None else {
+                         "kw": self.bess.override_kw,
+                         "until": _iso(self.bess.override_until) if self.bess.override_until else None,
+                         "by": self.bess.override_by,
+                         "reason": self.bess.override_reason,
+                     }},
             "ev": {
                 "p": round(sum(ch.p for ch in self.chargers), 1),
                 "active": sum(1 for ch in self.chargers if ch.state == "charging"),
@@ -704,6 +762,38 @@ class Simulator:
                 for a in self.anomalies.active
             ],
         }
+
+    # ------------------------------------------------------------------
+    # 命令落点（只改状态，事件由 CommandExecutor 统一写）
+    # ------------------------------------------------------------------
+    def apply_bess_override(self, kw: float, duration_s: int,
+                            by: str, reason: str) -> dict:
+        self.bess.override_kw = float(kw)
+        self.bess.override_until = self.t_virtual + timedelta(seconds=int(duration_s))
+        self.bess.override_by = by
+        self.bess.override_reason = reason
+        return self.snapshot()["bess"]
+
+    def clear_bess_override(self, by: str, reason: str) -> dict:
+        self.bess.override_kw = None
+        self.bess.override_until = None
+        self.bess.override_by = None
+        self.bess.override_reason = ""
+        return self.snapshot()["bess"]
+
+    def apply_charger_limit(self, charger_id: str, kw: float) -> dict | None:
+        ch = self._charger(charger_id)
+        if ch is None:
+            return None
+        ch.limit_kw = float(kw)
+        return {"id": ch.id, "limit_kw": ch.limit_kw, "rated_kw": ch.rated_kw}
+
+    def clear_charger_limit(self, charger_id: str) -> dict | None:
+        ch = self._charger(charger_id)
+        if ch is None:
+            return None
+        ch.limit_kw = None
+        return {"id": ch.id, "limit_kw": None, "rated_kw": ch.rated_kw}
 
     # ------------------------------------------------------------------
     # 工具

@@ -45,6 +45,10 @@ class EventStore:
             self.conn.executescript(SCHEMA)
             if reset:
                 self.conn.execute("DELETE FROM event_log")
+                try:
+                    self.conn.execute("DELETE FROM sqlite_sequence WHERE name='event_log'")
+                except sqlite3.Error:
+                    pass
 
     # ---------- 事务 ----------
     def begin(self) -> None:

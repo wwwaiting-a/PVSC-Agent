@@ -1,6 +1,6 @@
 # 架构：Agent 中心的数字孪生
 
-> 版本 0.2 ｜ 2026-11-23
+> 版本 0.3 ｜ 2026-11-23
 > 这份文档只回答一件事：**新仓库的模块边界怎么划。** 不写课程要求，不写旧项目历史。
 
 ## 实现状态
@@ -9,9 +9,9 @@
 |---|---|
 | kernel | ✅ 0.2 已实现（时钟/状态/事件/到达/会话/储能/异常） |
 | models | 🟡 只有日前 LP（Q1 站级版）；Q2–Q4 待接 |
-| commands | ⬜ 未实现 |
-| tools | ⬜ 未实现 |
-| harness | ⬜ 未实现 |
+| commands | ✅ 0.3 已实现（校验/回读/幂等/补偿） |
+| tools | ✅ 0.3 已实现（11 个工具） |
+| harness | ✅ 0.3 MVP（Session/Model/Permission/Trace/Watcher） |
 | surfaces | 🟡 旧前端已接内核；Agent Console 未做 |
 
 ## 1. 一句话
@@ -76,36 +76,40 @@
 
 依赖方向只能自上而下：**surfaces → api → harness → tools → commands → kernel/models**。
 
-## 5. 工具清单（MVP 只做 8 个）
+## 5. 工具清单（MVP 已实现 11 个）
 
 | 工具 | 类型 | 权限 | 说明 |
 |---|---|---|---|
-| `read_state` | 读 | 自动 | 站级/设备级摘要，返回句柄 |
+| `read_state` | 读 | 自动 | 站级/设备级摘要 |
 | `read_series` | 读 | 自动 | 时序抽样，不返回全量 |
 | `list_events` | 读 | 自动 | 按 seq/type 增量读取 |
-| `get_metrics` | 读 | 自动 | 从事件日志重算五项指标 |
-| `solve_plan` | 推演 | 自动 | 调用 Q1–Q4，返回计划对象句柄 |
-| `run_scenario` | 推演 | 自动 | 故障/插单/非法/降级的沙盒推演 |
-| `set_dispatch` | 写 | **需授权** | 切换调度模式/计划版本 |
+| `get_metrics` | 读 | 自动 | 从事件日志重算指标 |
+| `read_anomalies` | 读 | 自动 | active + 最近 raised |
+| `solve_plan` | 推演 | 自动 | Q1 日前 LP（Q2–Q4 待接） |
+| `set_bess_power` | 写 | **需授权** | 储能短期功率覆盖 |
+| `clear_bess_override` | 写 | **需授权** | 清除覆盖，回自动调度 |
 | `set_charger_limit` | 写 | **需授权** | 改单桩功率上限 |
-| `inject_fault` | 写 | **需授权** | 注入/恢复设备故障 |
-| `focus_device` | 表现 | 自动 | 相机/高亮联动，给 Agent 可见反馈 |
+| `notify_maintenance` | 外部 | **需授权** | 维修工单（webhook/模拟） |
+| `place_call` | 外部 | **需授权** | 电话通知（webhook/模拟） |
 
 > 写工具必须经过 `commands` 执行器：前置校验 → dry-run → 执行 → 回读 → 一致才提交；不一致补偿回滚。
+> 规划中：`run_scenario`、`focus_device`、`acknowledge_anomaly`。
 
 ## 6. 事件类型（新增）
 
 ```
 session.*   现有充电会话生命周期
-alarm.*     告警
 clock.*     时钟/暂停
+bess.override_cleared
 command.requested / command.validated / command.applied /
 command.verified / command.rejected / command.compensated
 agent.session.started / agent.step / agent.tool_call /
-agent.proposal / agent.approved / agent.rejected / agent.final
+agent.proposal / agent.approved / agent.rejected /
+agent.final / agent.error
+notification.sent
 ```
 
-`agent.*` 和 `command.*` 是课程要的"工具调用日志"和"授权证据"，从第一天就要落库。
+`agent.*` 和 `command.*` 是课程要的"工具调用日志"和"授权证据"。
 
 ## 7. Harness 主循环
 

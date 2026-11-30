@@ -19,7 +19,16 @@ EVENT_TYPES = frozenset({
     "session.requested", "session.rejected", "session.started",
     "session.plugged", "session.completed", "session.ended", "session.aborted",
     # 设备
-    "charger.state_changed", "bess.state_changed",
+    "charger.state_changed", "bess.state_changed", "bess.override_cleared",
+    # 命令
+    "command.requested", "command.validated", "command.applied",
+    "command.verified", "command.rejected", "command.compensated",
+    # 智能体
+    "agent.session.started", "agent.step", "agent.tool_call",
+    "agent.proposal", "agent.approved", "agent.rejected", "agent.final",
+    "agent.error",
+    # 外部动作
+    "notification.sent",
     # 异常
     "anomaly.raised", "anomaly.cleared",
     # 站级

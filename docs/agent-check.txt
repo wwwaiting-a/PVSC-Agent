@@ -1,0 +1,64 @@
+﻿================================================================
+PVSC-Agent commands / tools / harness check
+================================================================
+
+[1] 命令校验与回读
+  PASS  合法储能命令通过
+  PASS  回读 override=50
+  PASS  命令事件 4 条
+  PASS  幂等命令首次成功
+  PASS  同键同参返回 cached
+  PASS  同键不同参被拒绝
+  PASS  超功率被拒绝
+  PASS  Agent 未授权被拒绝
+  PASS  桩限功率通过
+  PASS  回读桩限功率=60
+  PASS  桩超额定被拒绝
+  PASS  清除储能覆盖通过
+  PASS  清除后 override 为空
+  PASS  短时覆盖下发成功
+  PASS  覆盖到期后自动清除
+  PASS  覆盖到期事件已落库
+
+[2] 工具权限与外部动作
+  PASS  工具层拒绝未授权写
+  PASS  工具层放行已授权写
+  PASS  维修通知成功
+  PASS  维修工单号非空
+  PASS  电话通知成功
+  PASS  通话号非空
+  PASS  notification.sent 已落库
+  PASS  command.* 事件已落库
+
+[3] 权限门与人工授权
+  PASS  未授权会话停在 needs_approval
+  PASS  未授权时未执行写工具
+  PASS  授权后会话完成
+  PASS  授权后桩限功率已生效
+
+[4] 异常处置（PolicyModel + 自动授权）
+  PASS  异常会话完成
+  PASS  发出维修通知
+  PASS  拨打电话
+  PASS  下发储能保险动作
+  PASS  最终文本非空
+  PASS  trace 文件已落盘
+  PASS  trace 包含工具步骤
+  PASS  trace 包含 usage
+
+[5] 指标与读取工具
+  PASS  get_metrics 成功
+  PASS  完成率字段存在
+  PASS  read_state 成功
+  PASS  read_series 成功
+  PASS  list_events 过滤成功
+  PASS  solve_plan 成功
+  PASS  solve_plan 返回 96 段的小时抽样
+
+[6] LLM 不可用时的兜底
+  PASS  无 key 时自动退回 PolicyModel
+  PASS  会话模型标为 policy
+  PASS  仍产出最终文本
+
+----------------------------------------------------------------
+RESULT: ALL PASS
