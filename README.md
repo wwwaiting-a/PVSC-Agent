@@ -4,7 +4,7 @@
 
 > 事件是事实，命令是意图，工具是动作面，Session 是工作单元，Trace 是证据，页面是投影。
 
-- 当前版本：`0.7.0`
+- 当前版本：`0.7.1`
 - 运行地址：<http://127.0.0.1:8000>
 - 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 - 车辆建模：[docs/vehicles.md](docs/vehicles.md) / [Word 文档](docs/PVSC-Agent-车辆建模.docx)
@@ -51,7 +51,7 @@ SIM_HORIZON_DAYS=7
 
 # 可选：Jev 快速决策层
 # JEV_ENABLED=1
-# JEV_API_KEY=
+# TYPESAFE_API_KEY=ts_...
 # JEV_BASE_URL=https://api.typesafe.ai/v1
 # JEV_MODEL=jev-latest
 # JEV_TIMEOUT_S=1.5
@@ -73,7 +73,7 @@ DINGTALK_SECRET=
 | `SIM_HORIZON_DAYS` | `7` | 仿真时间窗（虚拟日） |
 | `SIM_ANOMALY_PER_DAY` | `6.0` | 随机异常期望条数/天；验证时设为 0 |
 | `JEV_ENABLED` | `0` | 是否启用 Jev 快速决策层 |
-| `JEV_API_KEY` | 空 | Jev API Key；为空时自动退回 PolicyModel |
+| `TYPESAFE_API_KEY` | 空 | TypeSafe 官方 Key；也兼容 `JEV_API_KEY` |
 | `JEV_MIN_CONFIDENCE` | `0.60` | 低于该置信度不采用 Jev 策略 |
 | `DINGTALK_WEBHOOK` | 空 | 钉钉群机器人；为空则模拟 |
 | `DINGTALK_SECRET` | 空 | 钉钉加签密钥 |

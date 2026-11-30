@@ -31,7 +31,7 @@ class JevError(RuntimeError):
 class JevDecision:
     strategy: str
     confidence: float
-    severity: int | None
+    severity: float | None
     needs_human: bool
     latency_ms: float
     model: str
@@ -61,7 +61,10 @@ class JevClient:
         enabled: bool | None = None,
     ) -> None:
         if api_key is None:
-            self.api_key = os.getenv("JEV_API_KEY", "").strip()
+            self.api_key = (
+                os.getenv("JEV_API_KEY", "").strip()
+                or os.getenv("TYPESAFE_API_KEY", "").strip()
+            )
         else:
             self.api_key = api_key.strip()
         self.base_url = (base_url or os.getenv("JEV_BASE_URL", "")
@@ -90,9 +93,24 @@ class JevClient:
         if not self.available:
             raise JevError("JEV 未启用或缺少 JEV_API_KEY")
         questions = {
-            "strategy": {"type": "choice", "options": strategies},
-            "severity": {"type": "score", "levels": 5},
-            "needs_human": {"type": "noul"},
+            "strategy": {
+                "type": "choice",
+                "instructions": "给定当前站级状态和异常，选择最合适的处置策略。",
+                "criteria": self._criteria(kind, strategies),
+            },
+            "severity": {
+                "type": "score",
+                "instructions": "评估该异常对站级安全和运行的严重程度。",
+                "criteria": ["低", "较低", "中", "高", "严重"],
+            },
+            "needs_human": {
+                "type": "noul",
+                "instructions": "该处置是否需要人工确认后才能执行。",
+                "criteria": {
+                    "true": "涉及设备安全、写操作或信息不足",
+                    "false": "只读、通知或低风险动作",
+                },
+            },
         }
         payload = {"model": self.model, "state": state, "questions": questions}
         headers = {
@@ -131,13 +149,24 @@ class JevClient:
         )
 
     # ------------------------------------------------------------------
-    # 响应解析：兼容单问题对象和 results/questions 包装
+    # 响应解析：官方结构是 answers.<question>，同时兼容 results/questions 包装
     # ------------------------------------------------------------------
+    @staticmethod
+    def _criteria(kind: str, strategies: list[str]) -> dict[str, str]:
+        text = {
+            "notify_only": "仅通知运维，等待人工确认，不自动改变设备状态",
+            "monitor": "只读取异常并继续观察，暂不执行动作",
+            "derate_bess": "降低或停止储能出力，优先控制温升",
+            "shave_peak": "用储能削峰，降低关口负载",
+        }
+        return {s: text.get(s, s) for s in strategies}
+
     @staticmethod
     def _question(data: dict, key: str) -> dict:
         if not isinstance(data, dict):
             return {}
         candidates = [
+            (data.get("answers") or {}).get(key) if isinstance(data.get("answers"), dict) else None,
             data.get(key),
             (data.get("results") or {}).get(key) if isinstance(data.get("results"), dict) else None,
             (data.get("questions") or {}).get(key) if isinstance(data.get("questions"), dict) else None,
@@ -170,20 +199,27 @@ class JevClient:
         return max(0.0, min(1.0, float(value))) if isinstance(value, (int, float)) else 0.0
 
     @classmethod
-    def _extract_score(cls, data: dict, key: str) -> int | None:
+    def _extract_score(cls, data: dict, key: str) -> float | None:
         q = cls._question(data, key)
         for field in ("score", "value", "level", "label"):
             value = q.get(field)
             if isinstance(value, (int, float)):
-                return int(value)
-            if isinstance(value, str) and value.isdigit():
-                return int(value)
+                return float(value)
+            if isinstance(value, str):
+                try:
+                    return float(value)
+                except ValueError:
+                    pass
         value = data.get("score") if isinstance(data, dict) else None
-        return int(value) if isinstance(value, (int, float)) else None
+        return float(value) if isinstance(value, (int, float)) else None
 
     @classmethod
     def _extract_bool(cls, data: dict, key: str) -> bool:
         q = cls._question(data, key)
+        # 官方 noul 返回 0-1 的概率
+        noul = q.get("noul")
+        if isinstance(noul, (int, float)):
+            return float(noul) >= 0.5
         for field in ("value", "boolean", "bool", "choice"):
             value = q.get(field)
             if isinstance(value, bool):

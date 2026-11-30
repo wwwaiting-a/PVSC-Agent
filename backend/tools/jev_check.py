@@ -91,12 +91,15 @@ def main():
     print("5. jev monitor ->", name, meta)
     ok &= name == "read_anomalies"
 
-    # 6) 解析器兼容 results 包装
-    data = {"results": {"strategy": {"choice": "derate_bess", "confidence": 0.88}}}
+    # 6) 解析官方 answers 结构
+    data = {"answers": {"strategy": {"type": "choice", "choice": "derate_bess", "confidence": 0.88}}}
     parsed = JevClient._extract_choice(data, "strategy")
     conf = JevClient._extract_confidence(data, "strategy")
     print("6. parser ->", parsed, conf)
     ok &= parsed == "derate_bess" and abs(conf - 0.88) < 1e-6
+    ok &= JevClient._extract_bool(
+        {"answers": {"needs_human": {"type": "noul", "noul": 0.91}}}, "needs_human"
+    ) is True
 
     # 7) needs_human=true 时只通知，不自动写
     name, meta = first_tool(PolicyModel(

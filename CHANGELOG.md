@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 — 2026-11-30
+
+对齐 TypeSafe/Jev 官方 API schema。
+
+### 变更
+- 请求改为官方 `choice.criteria` / `score.criteria` / `noul`
+- 响应解析改为官方 `answers.<question>`
+- 支持 `TYPESAFE_API_KEY`（兼容 `JEV_API_KEY`）
+- `severity` 使用官方概率加权分（浮点）
+- `needs_human` 使用官方 `noul` 概率，≥0.5 视为需要人工
+
 ## 0.7.0 — 2026-11-30
 
 新增可选的 Jev 快速决策层。
