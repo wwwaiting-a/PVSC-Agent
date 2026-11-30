@@ -8,6 +8,7 @@
 - 运行地址：<http://127.0.0.1:8000>
 - 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 - 车辆建模：[docs/vehicles.md](docs/vehicles.md) / [Word 文档](docs/PVSC-Agent-车辆建模.docx)
+- 课程报告：[PVSC-Agent 数字孪生课程报告](docs/PVSC-Agent-数字孪生课程报告.docx)
 
 ![站级界面](docs/kernel-live.png)
 
