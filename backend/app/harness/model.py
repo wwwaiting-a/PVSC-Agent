@@ -48,8 +48,12 @@ class DeepSeekAdapter:
     def __init__(self, *, api_key: str | None = None,
                  base_url: str | None = None,
                  model: str | None = None,
-                 timeout: float = 40.0) -> None:
-        self.api_key = (api_key or os.getenv("DEEPSEEK_API_KEY", "")).strip()
+                 timeout: float = 60.0) -> None:
+        # None = 读环境变量；空字符串 = 显式禁用（测试/离线兜底用）
+        if api_key is None:
+            self.api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+        else:
+            self.api_key = api_key.strip()
         self.base_url = (base_url or os.getenv("DEEPSEEK_BASE_URL", "")
                          or str(AGENT["base_url"])).rstrip("/")
         self.model = model or os.getenv("DEEPSEEK_MODEL", str(AGENT["model"]))

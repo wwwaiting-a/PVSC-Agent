@@ -46,14 +46,17 @@ cd "D:\DSH Workspace\PVSC-Agent"
 
 ### 接 DeepSeek 4.1 flash
 
+`.env` 会被后端自动加载（已 gitignore），也可以直接用环境变量：
+
 ```powershell
 $env:DEEPSEEK_API_KEY="sk-..."
 $env:DEEPSEEK_BASE_URL="https://api.deepseek.com"
-$env:DEEPSEEK_MODEL="deepseek-4.1-flash"   # 换成你账号下的实际 model id
-$env:AGENT_AUTO_APPROVE="1"                # 0 = 每个写动作都要人工批准
+$env:DEEPSEEK_MODEL="deepseek-flash"   # 4.1 Flash 的实际 model id
+$env:AGENT_AUTO_APPROVE="1"            # 0 = 每个写动作都要人工批准
 .\start.cmd
 ```
 
+也可以复制 `.env.example` 为 `.env` 填好，直接 `.\start.cmd`。
 没有 key 也能完整运行：Harness 自动退回确定性 `PolicyModel`。
 
 ## 分层
@@ -132,7 +135,7 @@ L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 
 ### Agent Console（顶栏 Agent 按钮）
 
-- 顶栏显示当前模型（`deepseek-4.1-flash` / `policy:offline`）和 AUTO/MANUAL
+- 顶栏显示当前模型（`deepseek-flash` / `policy:offline`）和 AUTO/MANUAL
 - 会话列表 + 巡检指令 + "巡检"按钮
 - 步骤时间线、工具卡（参数/结果/耗时）、trace JSON
 - `needs_approval` 时出现批准/拒绝卡片，逐条授权

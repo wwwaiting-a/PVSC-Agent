@@ -444,7 +444,7 @@ $env:KERNEL_RESET="0"
 ### 当前限制
 
 - 异常是注入式，不是检测式
-- 真实 DeepSeek 4.1 flash 还没联调（需要 API key；无 key 时走 PolicyModel）
+- 真实 DeepSeek 已联调 `deepseek-flash`；复杂异常的 tool 提示词还需要调优
 - 只有 Q1 日前 LP，没有 Q2–Q4、滚动重规划
 - 无指标 API、五场景脚本、P95/Soak
 - 无异常确认/关闭/升级

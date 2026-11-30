@@ -974,6 +974,11 @@ button {
   border-color: var(--text-2);
 }
 
+.agent-runbar .agent-btn {
+  flex: none;
+  min-width: 56px;
+}
+
 .agent-btn {
   background: transparent;
   border: 1px solid var(--line-strong);
@@ -1308,6 +1313,54 @@ button {
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.agent-rich p {
+  margin: 0 0 5px;
+}
+
+.agent-rich p:last-child {
+  margin-bottom: 0;
+}
+
+.agent-rich h4 {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-rich h4:first-child {
+  margin-top: 0;
+}
+
+.agent-rich-gap {
+  height: 4px;
+}
+
+.agent-rich-li {
+  display: flex;
+  gap: 5px;
+  margin: 2px 0;
+}
+
+.agent-rich-li > span {
+  color: var(--muted);
+}
+
+.agent-rich-li > div {
+  flex: 1;
+}
+
+.agent-rich code {
+  font-family: var(--mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+  font-size: 10px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.agent-rich strong {
+  font-weight: 600;
 }
 
 .agent-calls {

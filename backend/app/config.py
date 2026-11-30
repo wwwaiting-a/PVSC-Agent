@@ -7,6 +7,11 @@
 
 from __future__ import annotations
 
+from .env import load_env
+
+# 本地 .env 先加载；shell 环境变量优先（load_env 用 setdefault）
+load_env()
+
 TZ = "Asia/Shanghai"
 SIM_START = "2026-11-10T05:30:00+08:00"   # 从日出前起跑，预热 2h 后正好 7:30
 
@@ -155,8 +160,8 @@ ANOMALY_SPECS = {
 AGENT = {
     "max_steps": 6,
     "temperature": 0.0,
-    "max_tokens": 1200,
-    "model": "deepseek-chat",          # 换成 deepseek-4.1-flash 的实际 model id
+    "max_tokens": 4000,
+    "model": "deepseek-flash",         # 4.1 Flash 的实际 model id
     "base_url": "https://api.deepseek.com",
     "auto_run": True,                  # 异常出现时自动触发一次会话
     "auto_approve": True,              # 无人值守演示；生产应改为 False

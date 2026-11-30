@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.2 — 2026-11-23
+
+接入真实 DeepSeek。
+
+### 新增
+- 最小 `.env` 加载器（`app/env.py`），shell 环境变量优先；`.env` 已 gitignore
+- 实测 `deepseek-flash`（4.1 Flash）支持 function calling
+- Agent 真实模型会话：`read_state` 工具调用、自然语言总结、usage 落 trace
+- 模型上下文/输出上限调整（max_tokens 4000）
+- Agent Console 轻量 Markdown 渲染（标题/加粗/行内代码/列表）
+- 顶栏模型名与 AUTO/MANUAL 实时显示
+
+### 变更
+- `AGENT["model"]` 默认改为 `deepseek-flash`
+- DeepSeek 请求超时 40s → 60s
+
 ## 0.3.1 — 2026-11-23
 
 前端 Agent Console。

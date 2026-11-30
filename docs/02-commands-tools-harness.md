@@ -203,10 +203,13 @@ POST /api/commands
 |---|---|---|
 | `DEEPSEEK_API_KEY` | 空 | 没有 key 就自动用 PolicyModel |
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容端点 |
-| `DEEPSEEK_MODEL` | `deepseek-chat` | 换成你的 **DeepSeek 4.1 flash** 实际 model id |
+| `DEEPSEEK_MODEL` | `deepseek-flash` | 4.1 Flash 的实际 model id |
 | `AGENT_AUTO_RUN` | `1` | 异常出现时自动触发会话 |
 | `AGENT_AUTO_APPROVE` | `1` | 演示用自动授权；生产建议 `0` |
 | `AGENT_MAX_STEPS` | 配置 6 | 会话最大模型轮数 |
+
+后端启动时自动读取项目根目录的 `.env`（shell 里显式设置的值优先）；`.env.example` 是模板，
+`.env` 已在 `.gitignore` 中。
 
 调用失败、超时、无 key，都会退回 `PolicyModel`，并写 `agent.error` 事件。
 
@@ -267,7 +270,7 @@ agent.final / agent.error
 
 | 区域 | 功能 |
 |---|---|
-| 顶栏按钮 | 模型（`deepseek-4.1-flash` / `policy:offline`）+ AUTO/MANUAL |
+| 顶栏按钮 | 模型（`deepseek-flash` / `policy:offline`）+ AUTO/MANUAL |
 | 巡检 | 输入指令 → `POST /api/agent/run` |
 | 场景 | 储能过温 / 桩故障 / 关口越限 → `POST /api/scenario/anomaly` |
 | 会话列表 | 最近 20 条，状态点、触发方式、时间、最终摘要 |
@@ -389,7 +392,7 @@ override -> {kw: 0, by: tester}
 
 ## 6. 当前边界
 
-1. **真实 DeepSeek 还没联调**：代码是 OpenAI 兼容适配器，需要你提供 key 和 4.1 flash 的实际 model id；没有 key 时走 PolicyModel。
+1. **已联调 `deepseek-flash`**：真实模型能调用 `read_state` / `notify_maintenance` 等工具；复杂异常的 tool 提示词仍需调优。
 2. **电话是模拟/webhook**：默认只生成通话号，不接真实运营商；配置 `PHONE_WEBHOOK_URL` 才 POST。
 3. **Agent Console 还没有会话筛选、trace 回放、工具卡重跑**。
 4. **session 在内存、trace 在文件**：进程重启后会话列表清空，trace 保留。

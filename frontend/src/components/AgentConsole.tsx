@@ -238,11 +238,18 @@ export default function AgentConsole() {
                   <div>
                     <b>{TRIGGER_LABEL[detail.trigger] ?? detail.trigger}</b>
                     <span> · {detail.model}</span>
+                    {detail.usage?.total_tokens ? (
+                      <span> · {detail.usage.total_tokens} tok</span>
+                    ) : null}
                   </div>
                   <code>{detail.id}</code>
                 </div>
 
-                {detail.final && <div className="agent-final">{detail.final}</div>}
+                {detail.final && (
+                  <div className="agent-final">
+                    <RichText text={detail.final} />
+                  </div>
+                )}
                 {detail.error && <div className="agent-error">{detail.error}</div>}
 
                 {detail.pending && (
@@ -308,7 +315,9 @@ function ModelStep({ step }: { step: AgentStep }) {
         <em>{step.model ?? ''}</em>
         {step.ms !== undefined && <time>{Math.round(step.ms)} ms</time>}
       </div>
-      <div className="agent-step-text">{step.text || '…'}</div>
+      <div className="agent-step-text">
+        <RichText text={step.text || '…'} />
+      </div>
       {step.tool_calls && step.tool_calls.length > 0 && (
         <div className="agent-calls">
           {step.tool_calls.map((c, i) => (
@@ -359,6 +368,43 @@ function DeviceChips({ text }: { text: string }) {
       ))}
     </div>
   )
+}
+
+function RichText({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/)
+  return (
+    <div className="agent-rich">
+      {lines.map((line, i) => {
+        const trimmed = line.trim()
+        if (!trimmed) return <div key={i} className="agent-rich-gap" />
+        const heading = trimmed.match(/^#{1,6}\s+(.*)$/)
+        if (heading) return <h4 key={i}>{inline(heading[1])}</h4>
+        const item = trimmed.match(/^[-*]\s+(.*)$/)
+        if (item) {
+          return (
+            <div key={i} className="agent-rich-li">
+              <span>•</span>
+              <div>{inline(item[1])}</div>
+            </div>
+          )
+        }
+        return <p key={i}>{inline(trimmed)}</p>
+      })}
+    </div>
+  )
+}
+
+function inline(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code key={i}>{part.slice(1, -1)}</code>
+    }
+    return <span key={i}>{part}</span>
+  })
 }
 
 function focusDevice(id: string) {
