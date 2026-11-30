@@ -112,7 +112,7 @@ export default function KpiRail() {
       <div className="panel chart-panel">
         <div className="panel-head">
           <h2>功率曲线</h2>
-          <span>近 40 分钟</span>
+          <span>近 4 小时</span>
         </div>
         <PowerChart />
       </div>

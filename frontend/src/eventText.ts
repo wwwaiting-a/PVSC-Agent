@@ -6,21 +6,48 @@ export interface EventLine {
   detail?: string
 }
 
+const ANOMALY_LABEL: Record<string, string> = {
+  'charger.fault': '充电桩故障',
+  'bess.over_temp': '储能过温',
+  'pv.cloud_drop': '光伏出力下降',
+  'grid.overload': '需量越限',
+}
+
+const BESS_LABEL: Record<string, string> = {
+  standby: '待机',
+  charging: '充电',
+  discharging: '放电',
+  derated: '降额',
+}
+
 /** 把领域事件翻译成一句人话——事件流是给人看的，不是日志转储。 */
 export function describe(e: TwinEvent): EventLine | null {
   const p = e.payload as Record<string, any>
+  const charger = p.charger ?? e.subject ?? ''
   switch (e.type) {
+    case 'session.requested':
+      return {
+        tone: 'info',
+        title: `${p.plate} 到达，进入队列`,
+        detail: `${p.model} · ${p.capacity_kwh} kWh · 队列 ${p.queue_len} 辆`,
+      }
+    case 'session.rejected':
+      return {
+        tone: 'warn',
+        title: `${p.plate} 未能入场`,
+        detail: `排队已满（${p.queue_capacity} 辆）· ${p.reason}`,
+      }
     case 'session.started':
       return {
         tone: 'info',
-        title: `${p.plate} 驶入 ${p.charger}`,
-        detail: `${p.model} · ${p.capacity_kwh} kWh · SOC ${(p.soc_start * 100).toFixed(0)}% → ${(p.soc_target * 100).toFixed(0)}%`,
+        title: `${p.plate} 驶入 ${charger}`,
+        detail: `${p.model} · SOC ${(p.soc_start * 100).toFixed(0)}% → ${(p.soc_target * 100).toFixed(0)}% · 等待 ${Math.round((p.wait_s ?? 0) / 60)} 分钟`,
       }
     case 'session.plugged':
       return {
         tone: 'ok',
         title: `${p.plate} 已插枪，开始充电`,
-        detail: `${p.charger} · 起充 SOC ${(p.soc_start * 100).toFixed(0)}%`,
+        detail: `${charger} · 起充 SOC ${(p.soc_start * 100).toFixed(0)}%`,
       }
     case 'session.completed':
       return {
@@ -31,20 +58,39 @@ export function describe(e: TwinEvent): EventLine | null {
     case 'session.ended':
       return {
         tone: 'info',
-        title: `${p.plate} 驶离 ${p.charger}`,
+        title: `${p.plate} 驶离 ${charger}`,
         detail: `${p.energy_kwh} kWh · 停留 ${Math.round((p.duration_s ?? 0) / 60)} 分钟`,
       }
-    case 'bess.mode':
+    case 'session.aborted':
+      return {
+        tone: 'bad',
+        title: `${p.plate} 充电中止`,
+        detail: `${charger} · ${p.reason} · 已充 ${p.energy_kwh} kWh`,
+      }
+    case 'bess.state_changed':
       return {
         tone: 'info',
-        title:
-          p.state === 'charging' ? '储能转入充电' : p.state === 'discharging' ? '储能转入放电' : '储能回到待机',
-        detail: `SOC ${(p.soc * 100).toFixed(1)}%`,
+        title: `储能${BESS_LABEL[p.state] ?? p.state}`,
+        detail: p.soc !== undefined ? `SOC ${(p.soc * 100).toFixed(1)}%` : p.reason,
       }
-    case 'alarm.raised':
-      return { tone: p.level === 'critical' ? 'bad' : 'warn', title: p.message }
-    case 'alarm.cleared':
-      return { tone: 'ok', title: `告警解除 ${p.code}` }
+    case 'charger.state_changed':
+      return {
+        tone: p.state === 'fault' ? 'bad' : 'ok',
+        title: `${e.subject} ${p.state === 'fault' ? '故障停用' : '恢复可用'}`,
+        detail: p.reason,
+      }
+    case 'anomaly.raised':
+      return {
+        tone: p.severity === 'critical' ? 'bad' : p.severity === 'warning' ? 'warn' : 'info',
+        title: `${ANOMALY_LABEL[p.kind] ?? p.kind} · ${p.subject ?? e.subject}`,
+        detail: `${p.detail}（预计 ${Math.round((p.duration_s ?? 0) / 60)} 分钟）`,
+      }
+    case 'anomaly.cleared':
+      return {
+        tone: 'ok',
+        title: `${ANOMALY_LABEL[p.kind] ?? p.kind} 已恢复`,
+        detail: `${p.subject ?? e.subject} · 持续 ${Math.round((p.duration_s ?? 0) / 60)} 分钟`,
+      }
     case 'station.derated':
       return {
         tone: 'warn',
@@ -55,10 +101,11 @@ export function describe(e: TwinEvent): EventLine | null {
       return { tone: 'info', title: `仿真倍速 ${p.speed}×` }
     case 'clock.paused':
       return { tone: 'info', title: p.paused ? '仿真暂停' : '仿真继续' }
-    case 'dispatch.mode':
+    case 'kernel.error':
       return {
-        tone: 'info',
-        title: p.mode === 'plan' ? '储能切到日前 LP 计划' : '储能切到规则调度',
+        tone: 'bad',
+        title: '内核单步失败',
+        detail: `${p.error} · ${p.message}`,
       }
     default:
       return null

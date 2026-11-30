@@ -7,29 +7,30 @@ export default function SideRail() {
   const events = useTwin((x) => x.events)
   const alarms = useTwin((x) => x.state?.alarms) ?? []
   const active = alarms.filter((a) => !a.cleared).slice(0, 3)
+  // 事件流里 state.snapshot 这类"内部帧"不给人看，计数也按可见条目算
+  const items = events.flatMap((e) => {
+    const line = describe(e)
+    return line ? [{ e, line }] : []
+  })
 
   return (
     <aside className="rail right">
       <div className="panel feed-panel">
         <div className="panel-head">
           <h2>事件</h2>
-          <span>{events.length} 条</span>
+          <span>{items.length} 条</span>
         </div>
         <div className="feed">
-          {events.length === 0 && <div className="feed-empty">等待事件</div>}
-          {events.map((e) => {
-            const line = describe(e)
-            if (!line) return null
-            return (
-              <div key={e.seq} className={`feed-item tone-${line.tone}`}>
-                <div>
-                  <div className="feed-title">{line.title}</div>
-                  {line.detail && <div className="feed-detail">{line.detail}</div>}
-                </div>
-                <time>{fmtClock(e.t_virtual)}</time>
+          {items.length === 0 && <div className="feed-empty">等待事件</div>}
+          {items.map(({ e, line }) => (
+            <div key={e.seq} className={`feed-item tone-${line.tone}`}>
+              <div>
+                <div className="feed-title">{line.title}</div>
+                {line.detail && <div className="feed-detail">{line.detail}</div>}
               </div>
-            )
-          })}
+              <time>{fmtClock(e.t_virtual)}</time>
+            </div>
+          ))}
         </div>
       </div>
 

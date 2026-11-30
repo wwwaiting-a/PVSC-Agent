@@ -113,6 +113,42 @@ ARRIVAL_SCALE = 2.6
 PV_TEMP_COEF = -0.0038       # /℃
 PV_NOCT_OFFSET = 22.0        # 组件温度 = 环境温度 + 辐照度 × 该系数
 
+# ---------------------------------------------------------------------------
+# 内核（kernel）参数
+# ---------------------------------------------------------------------------
+SIM_SEED = 20261123          # 全局主种子；各随机流由它派生，互不干扰
+
+KERNEL = {
+    "tick_s": 30.0,          # 离线仿真步长（虚拟秒）
+    "snapshot_s": 60.0,      # 状态快照事件间隔
+    "queue_capacity": 8,     # 排队上限；再来的车直接拒绝（并记事件）
+    "max_arrivals_10min": 8, # 任意 10 分钟窗口内的到达上限
+    "max_arrivals_hour": 24, # 任意小时内的到达上限
+    "anomaly_per_day": 6.0,  # 异常事件的期望条数/天
+    "anomaly_max_active": 2, # 同时存在的异常上限
+    "done_hold_s": 180,      # 充满后占用车位的时长
+}
+
+# 各异常的权重、持续时长（秒）、严重级别
+ANOMALY_SPECS = {
+    "charger.fault": {
+        "weight": 0.40, "duration": (300, 1200), "severity": "warning",
+        "detail": "充电桩功率模块/通信异常，桩暂停服务",
+    },
+    "bess.over_temp": {
+        "weight": 0.20, "duration": (600, 1800), "severity": "critical",
+        "detail": "储能电芯温度超过 40℃，PCS 降额运行",
+    },
+    "pv.cloud_drop": {
+        "weight": 0.25, "duration": (300, 900), "severity": "info",
+        "detail": "云层遮挡，光伏出力短时下降",
+    },
+    "grid.overload": {
+        "weight": 0.15, "duration": (120, 600), "severity": "warning",
+        "detail": "关口需量逼近箱变容量，充电负荷受限",
+    },
+}
+
 
 def vehicle_by_code(code: str) -> dict:
     for v in VEHICLES:

@@ -45,22 +45,6 @@ export default function TopBar() {
       </div>
 
       <div className="toolbar">
-        <div className="speeds dispatch">
-          <button
-            className={s?.dispatch?.mode !== 'plan' ? 'on' : ''}
-            onClick={() => api.setDispatch('rule')}
-            title="只看当前电价的规则调度"
-          >
-            规则
-          </button>
-          <button
-            className={s?.dispatch?.mode === 'plan' ? 'on' : ''}
-            onClick={() => api.setDispatch('plan')}
-            title="跟随日前 LP 计划（96 段 × 15 分钟）"
-          >
-            LP 计划
-          </button>
-        </div>
         <div className="speeds">
           {SPEEDS.map((v) => (
             <button key={v} className={speed === v ? 'on' : ''} onClick={() => pick(v)}>
