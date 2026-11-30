@@ -57,6 +57,22 @@ cd "D:\DSH Workspace\PVSC-Agent"
 $env:KERNEL_RESET="0"
 ```
 
+### 1.1.1 启动 / 停止快捷方式
+
+桌面上已生成：
+
+- **PVSC-Agent 启动**：启动服务，等待 `/api/health` 就绪后自动打开浏览器；
+- **PVSC-Agent 停止**：只停止 8000 端口上的 PVSC-Agent Python 进程。
+
+项目内等价命令：
+
+```powershell
+.\start-web.cmd   # 启动 + 打开浏览器
+.\stop-web.cmd    # 停止 8000 端口服务
+```
+
+`stop-web.ps1` 会先检查 8000 端口占用者；如果占用者不是 Python/`run.py`，会拒绝停止，避免误杀其他程序。
+
 ### 1.2 `.env`
 
 后端启动时自动加载项目根目录 `.env`（已 gitignore）。可直接复制 `.env.example`：
