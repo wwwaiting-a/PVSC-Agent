@@ -2,11 +2,15 @@
 
 **光储充一体化充电站的数字孪生，以 Agent 为中心、以事件为事实。**
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](backend/requirements.txt)
+[![React](https://img.shields.io/badge/React-18-61dafb.svg)](frontend/package.json)
+
 > 事件是事实，命令是意图，工具是动作面，Session 是工作单元，Trace 是证据，页面是投影。
 
 - 当前版本：`0.7.1`
 - 运行地址：<http://127.0.0.1:8000>
-- 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
+- 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 - 车辆建模：[docs/vehicles.md](docs/vehicles.md) / [Word 文档](docs/PVSC-Agent-车辆建模.docx)
 - 课程报告：[PVSC-Agent 数字孪生课程报告](docs/PVSC-Agent-数字孪生课程报告.docx)
 
@@ -18,29 +22,117 @@
 
 ## 1. 快速启动
 
-### 1.1 启动 / 停止
+### 1.1 环境要求
+
+| 组件 | 版本 | 用途 |
+|---|---|---|
+| Python | 3.11+ | 后端、仿真、线性规划 |
+| Node.js | 18+（推荐 20 LTS） | 构建前端 |
+| npm | 9+ | 安装前端依赖 |
+| Git | 任意较新版本 | 克隆仓库 |
+| Microsoft Edge | 可选 | 生成日报 PDF |
+
+Windows 下可直接使用一键脚本；Linux/macOS 使用手动命令。系统不依赖 MySQL、Redis、Kafka 等外部服务，SQLite 会随项目自动创建。
+
+### 1.2 克隆仓库
+
+```bash
+git clone <你的仓库地址>
+cd PVSC-Agent
+```
+
+### 1.3 Windows 一键启动
 
 ```powershell
-cd "D:\DSH Workspace\PVSC-Agent"
+copy .env.example .env
+notepad .env
 .\start.cmd
-# http://127.0.0.1:8000
 ```
+
+首次启动会自动完成三件事：
+
+1. 检查并安装 `backend/requirements.txt`；
+2. 在 `frontend/` 执行 `npm install` 和 `npm run build`；
+3. 启动 FastAPI，监听 `http://127.0.0.1:8000`。
+
+首次安装依赖和构建前端可能需要 1–3 分钟，之后启动会快很多。
 
 也可以使用：
 
 ```powershell
-.\start-web.cmd   # 启动、等待健康检查、自动打开浏览器
+.\start-web.cmd   # 启动并自动打开浏览器
 .\stop-web.cmd    # 停止 8000 端口上的 PVSC-Agent 服务
 ```
 
-桌面上已生成对应的 `PVSC-Agent 启动` / `PVSC-Agent 停止` 快捷方式。停止脚本会先检查 8000 端口占用者，只停止 Python / `run.py` 服务。
+停止脚本会先检查 8000 端口占用者，只停止 Python / `run.py` 服务，避免误杀其他程序。
 
-### 1.2 `.env`
+### 1.4 手动启动
+
+Windows PowerShell：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r backend\requirements.txt
+
+cd frontend
+npm install
+npm run build
+cd ..
+
+python backend\run.py
+```
+
+Linux / macOS：
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r backend/requirements.txt
+
+cd frontend
+npm install
+npm run build
+cd ..
+
+python backend/run.py
+```
+
+启动后访问：
+
+```text
+http://127.0.0.1:8000
+```
+
+按 `Ctrl+C` 停止后端。
+
+### 1.5 前后端开发模式
+
+后端：
+
+```powershell
+cd backend
+python run.py
+```
+
+前端另开一个终端：
+
+```powershell
+cd frontend
+npm run dev
+# http://127.0.0.1:5173
+```
+
+Vite 会把 `/api` 代理到 `http://127.0.0.1:8000`，前端热更新不影响后端事件流。
+
+### 1.6 `.env` 配置
 
 后端启动时自动加载项目根目录 `.env`（已 gitignore）。可复制 `.env.example`：
 
 ```ini
-DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_API_KEY=
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-flash
 
@@ -51,7 +143,7 @@ SIM_HORIZON_DAYS=7
 
 # 可选：Jev 快速决策层
 # JEV_ENABLED=1
-# TYPESAFE_API_KEY=ts_...
+# TYPESAFE_API_KEY=
 # JEV_BASE_URL=https://api.typesafe.ai/v1
 # JEV_MODEL=jev-latest
 # JEV_TIMEOUT_S=1.5
@@ -80,7 +172,9 @@ DINGTALK_SECRET=
 | `KERNEL_DB` | `backend/data/kernel.db` | SQLite 路径 |
 | `KERNEL_RESET` | `1` | 启动时清空事件表；不清运行历史 |
 
-### 1.3 7 个虚拟日
+没有 DeepSeek Key 也能运行：自动异常走 PolicyModel，手动巡检退回策略模式。没有 Jev Key 时 Jev 层自动禁用。
+
+### 1.7 7 个虚拟日
 
 - 起点：`2026-11-10 05:30`
 - 终点：`2026-11-17 05:30`
@@ -91,11 +185,11 @@ DINGTALK_SECRET=
 
 60× 约 2h48m；300× 约 34min 走完 7 天。
 
-### 1.4 钉钉真消息
+### 1.8 钉钉真消息
 
 ```ini
-DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=...
-DINGTALK_SECRET=SEC...
+DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=<your-access-token>
+DINGTALK_SECRET=<your-sign-secret>
 ```
 
 联调：
@@ -106,6 +200,60 @@ python tools/notify_check.py --dingtalk
 ```
 
 未配置或调用失败自动落回模拟工单，不会假装成功。当前只做钉钉通知，没有电话功能。
+
+### 1.9 常见问题
+
+**PowerShell 拦截脚本**
+
+使用 `start.cmd`，它只对当前调用绕过执行策略：
+
+```powershell
+.\start.cmd
+```
+
+或手动：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
+```
+
+**端口 8000 被占用**
+
+```powershell
+.\stop-web.cmd
+```
+
+如果占用者不是本项目，停止脚本会拒绝执行；请先检查：
+
+```powershell
+Get-NetTCPConnection -LocalPort 8000
+```
+
+**页面空白或 404**
+
+说明前端尚未构建：
+
+```powershell
+cd frontend
+npm install
+npm run build
+```
+
+**没有模型 Key**
+
+不需要处理。系统会自动使用 PolicyModel，页面仍可运行。
+
+**日报 PDF 返回 503**
+
+日报依赖 Microsoft Edge headless；安装 Edge，或在有 Edge 的 Windows 环境生成。
+
+**数据在哪里**
+
+- `backend/data/kernel.db`：事件表和会话历史
+- `backend/data/traces/`：会话轨迹 JSON
+- `frontend/dist/`：前端构建产物
+
+这些目录中的运行数据默认不提交 Git；删除后重启即可重建。
 
 ---
 
@@ -564,6 +712,7 @@ python tools/perf_check.py --soak-minutes 10
 ```text
 PVSC-Agent/
 ├─ README.md
+├─ LICENSE                       MIT
 ├─ ARCHITECTURE.md
 ├─ CHANGELOG.md
 ├─ start.cmd / start.ps1
@@ -592,12 +741,12 @@ PVSC-Agent/
 │  │  ├─ tools/                 registry + builtin + provider
 │  │  ├─ harness/               session/model/policy/permission/loop/trace/watcher
 │  │  └─ models/lp_plan.py      日前 LP
-│  ├─ tools/                    kernel_check / agent_check / detection_check / notify_check
-│  ├─ data/                     kernel.db、traces（gitignore）
+│  ├─ tools/                    kernel_check / agent_check / detection_check / notify_check / perf_check
+│  ├─ data/                     .gitkeep；运行时生成 kernel.db、traces（gitignore）
 │  └─ requirements.txt
 ├─ frontend/                     3D / KPI / 事件流 / Agent Console / 历史
-├─ render/                       车辆 3D 渲染（实际 buildCar）
-└─ docs/                         进度、命令/工具/Harness、车辆、截图
+├─ render/                       车辆 3D 渲染源码（actual.ts / actual.html）
+└─ docs/                         架构、进度、命令/工具/Harness、车辆、报告、五场景与性能证据
 ```
 
 ---
@@ -606,7 +755,7 @@ PVSC-Agent/
 
 1. **检测是规则型**，不是学习型；注入保留为 Ground Truth 测试夹具。
 2. **没有认证/角色**：命令层会挡非法参数，但没有 operator/viewer/agent 账号体系。
-3. **没有 P95/Soak**：有业务指标，但还没有 API 延迟压测和长时间稳定性报告。
+3. **性能验证是课程规模**：8 并发 P95 低于 50ms，16 并发压力档约 85–113ms；10 分钟 Soak 失败采样为 0，30 分钟长稳脚本已提供。
 4. **没有 Q2–Q4**：只有 Q1 日前 LP；随机规划、滚动修正、实时电价未接。
 5. **没有真实遥测**：目前是仿真内核；真实 OCPP/Modbus/MQTT 未接。
 6. **只做钉钉通知**：没有电话功能。
@@ -618,3 +767,26 @@ PVSC-Agent/
 ## 9. 一句话总结
 
 > **这是一个以 Agent 为决策中心、以事件为事实、以命令为动作、以 trace 为证据的数字孪生系统；3D 和网页只是它的观察面。**
+
+---
+
+## 10. 安全与密钥
+
+- 代码仓库不包含任何真实 API Key、Webhook 或数据库密码。
+- `DEEPSEEK_API_KEY`、`TYPESAFE_API_KEY`、`DINGTALK_WEBHOOK`、`DINGTALK_SECRET` 只从环境变量读取。
+- 本地复制 `.env.example` 为 `.env` 后填写；`.env` 已在 `.gitignore` 中，不会进入提交。
+- 如果 Key 曾经出现在截图、日志或提交历史里，应立即在对应平台轮换，而不是只删除文件。
+- SQLite 不使用数据库密码；运行数据位于 `backend/data/`，默认不提交。
+
+---
+
+## 11. License
+
+本项目使用 **MIT License** 开源，详见 [LICENSE](LICENSE)。
+
+```text
+MIT License
+Copyright (c) 2026 PVSC-Agent contributors
+```
+
+你可以自由使用、修改、分发和商用，但需要保留版权声明和许可证文本。
