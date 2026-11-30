@@ -183,19 +183,18 @@ class PolicyModel:
             if name not in used:
                 return self._reply([(name, args)])
 
-        # 本地处置后复查：异常仍在 → 升级为电话
-        if (kind == "bess.over_temp" and "read_anomalies" in used
-                and "place_call" not in used):
+        # 本地处置后复查：异常仍在，交由人工/运维跟进（不再拨打电话）
+        if (kind == "bess.over_temp" and "read_anomalies" in used):
             still = any(
                 a.get("kind") == "bess.over_temp"
                 for a in (snap.get("anomalies") or [])
             )
             if still:
-                return self._reply([("place_call", {
-                    "message": f"储能过温告警，{subject} 降额后仍未恢复，请立即处理。",
-                    "urgency": "high", "device": subject,
-                    "anomaly_id": anomaly.get("id"),
-                })])
+                return ModelReply(
+                    text=(f"储能过温仍未恢复（{subject}）。已通知运维，"
+                          "建议人工到场处理并持续观察电芯温度。"),
+                    usage={"prompt_tokens": 0, "completion_tokens": 0},
+                )
 
         return self._final(used)
 
@@ -208,8 +207,8 @@ class PolicyModel:
 
     @staticmethod
     def _final(used: set[str | None]) -> ModelReply:
-        names = [n for n in ("notify_maintenance", "place_call",
-                             "set_bess_power", "read_state") if n in used]
+        names = [n for n in ("notify_maintenance", "set_bess_power",
+                             "read_anomalies", "read_state") if n in used]
         text = ("已完成处置：" + "、".join(names)) if names else "已完成巡检。"
         return ModelReply(
             text=text + "。建议继续观察 SOC、关口需量和异常恢复情况。",

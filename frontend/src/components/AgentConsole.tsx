@@ -171,9 +171,6 @@ export default function AgentConsole() {
           <span className={cfg?.dingtalk_webhook ? 'on' : ''}>
             钉钉 {cfg?.dingtalk_webhook ? '已接' : '模拟'}
           </span>
-          <span className={cfg?.voice_configured ? 'on' : ''}>
-            电话 {cfg?.voice_provider ?? 'sim'} {cfg?.voice_configured ? '已配置' : '模拟'}
-          </span>
         </div>
 
         <div className="agent-runbar">

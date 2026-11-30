@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -18,6 +19,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+# 自检不向真实钉钉发消息
+os.environ["DINGTALK_WEBHOOK"] = ""
+os.environ["DINGTALK_SECRET"] = ""
+os.environ["MAINTENANCE_WEBHOOK_URL"] = ""
 
 from app.commands import Command, CommandExecutor  # noqa: E402
 from app.harness import (AgentHarness, DeepSeekAdapter, ModelReply,  # noqa: E402
@@ -155,15 +161,9 @@ async def main() -> None:
     check("维修通知成功", notice["ok"] and notice["data"]["simulated"], str(notice))
     check("维修工单号非空", bool(notice["data"]["ticket_id"]), str(notice["data"]))
 
-    call = await tools.call("place_call",
-                            {"message": "请检查 DC-01", "urgency": "high"},
-                            actor="agent", approved_by="operator")
-    check("电话通知成功", call["ok"] and call["data"]["simulated"], str(call))
-    check("通话号非空", bool(call["data"]["call_id"]), str(call["data"]))
-
     events = store.since(0, 10000)
     notification_events = [e for e in events if e.type == "notification.sent"]
-    check("notification.sent 已落库", len(notification_events) >= 2,
+    check("notification.sent 已落库", len(notification_events) >= 1,
           f"count={len(notification_events)}")
     check("command.* 事件已落库",
           any(e.type == "command.verified" for e in events))
@@ -201,7 +201,7 @@ async def main() -> None:
     tools_used = [s.get("tool") for s in result["steps"] if s.get("phase") == "tool"]
     check("异常会话完成", result["status"] == "done", result["status"])
     check("发出维修通知", "notify_maintenance" in tools_used, str(tools_used))
-    check("拨打电话", "place_call" in tools_used, str(tools_used))
+    check("复查异常状态", "read_anomalies" in tools_used, str(tools_used))
     check("下发储能保险动作", "set_bess_power" in tools_used, str(tools_used))
     check("最终文本非空", bool(result.get("final")), str(result.get("final"))[:80])
 

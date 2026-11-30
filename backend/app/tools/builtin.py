@@ -8,11 +8,10 @@
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 from ..commands.schemas import Command
-from ..config import AGENT, STATION
+from ..config import STATION
 from ..models.lp_plan import build_day_ahead
 from .providers import NotificationProvider
 from .registry import ToolContext, ToolRegistry
@@ -177,23 +176,6 @@ class TwinTools:
             },
             permission="external",
             handler=self.notify_maintenance,
-        ))
-        reg.register(ToolSpec(
-            name="place_call",
-            description="给值班人员拨打电话：优先 Twilio 语音（TTS），其次通用 webhook；未配置时模拟通话。",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "to": {"type": "string", "description": "电话号码；空则用 OPS_PHONE"},
-                    "message": {"type": "string"},
-                    "urgency": {"type": "string", "enum": ["low", "normal", "high"]},
-                    "device": {"type": "string"},
-                    "anomaly_id": {"type": "string"},
-                },
-                "required": ["message"],
-            },
-            permission="external",
-            handler=self.place_call,
         ))
 
     # ------------------------------------------------------------------
@@ -372,13 +354,4 @@ class TwinTools:
         return await self.provider.notify_maintenance(
             severity=severity, title=title, detail=detail,
             device=device, anomaly_id=anomaly_id,
-        )
-
-    async def place_call(self, ctx: ToolContext, message: str,
-                         to: str | None = None, urgency: str = "high",
-                         device: str = "", anomaly_id: str = "") -> dict:
-        return await self.provider.place_call(
-            to=to or os.getenv("OPS_PHONE", "").strip() or str(AGENT["ops_phone"]),
-            message=message,
-            urgency=urgency, device=device, anomaly_id=anomaly_id,
         )

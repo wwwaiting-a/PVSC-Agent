@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.4 — 2026-11-23
+
+移除电话功能，只保留钉钉真消息。
+
+### 移除
+- `place_call` 工具与 `NotificationProvider.place_call`
+- Twilio Calls API、阿里云 `SingleCallByTts` 分支
+- 电话相关环境变量、UI 状态、文档与自检用例
+- 异常处置不再拨打电话；本地处置后仍 active 时说明“已通知运维，建议人工到场”
+
+### 保留
+- 钉钉群机器人 markdown 告警（支持加签）
+- 通用 `MAINTENANCE_WEBHOOK_URL` 与模拟兜底
+- `tools/notify_check.py --dingtalk`
+
 ## 0.3.3 — 2026-11-23
 
 真实消息与真实电话。

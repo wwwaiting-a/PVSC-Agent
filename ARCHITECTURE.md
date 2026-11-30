@@ -10,9 +10,9 @@
 | kernel | ✅ 0.2 已实现（时钟/状态/事件/到达/会话/储能/异常） |
 | models | 🟡 只有日前 LP（Q1 站级版）；Q2–Q4 待接 |
 | commands | ✅ 0.3 已实现（校验/回读/幂等/补偿） |
-| tools | ✅ 0.3 已实现（11 个工具） |
+| tools | ✅ 0.3 已实现（10 个工具） |
 | harness | ✅ 0.3 MVP（Session/Model/Permission/Trace/Watcher） |
-| surfaces | 🟡 旧前端已接内核；Agent Console 未做 |
+| surfaces | ✅ 旧前端 + Agent Console |
 
 ## 1. 一句话
 
@@ -76,7 +76,7 @@
 
 依赖方向只能自上而下：**surfaces → api → harness → tools → commands → kernel/models**。
 
-## 5. 工具清单（MVP 已实现 11 个）
+## 5. 工具清单（MVP 已实现 10 个）
 
 | 工具 | 类型 | 权限 | 说明 |
 |---|---|---|---|
@@ -89,8 +89,7 @@
 | `set_bess_power` | 写 | **需授权** | 储能短期功率覆盖 |
 | `clear_bess_override` | 写 | **需授权** | 清除覆盖，回自动调度 |
 | `set_charger_limit` | 写 | **需授权** | 改单桩功率上限 |
-| `notify_maintenance` | 外部 | **需授权** | 维修工单（webhook/模拟） |
-| `place_call` | 外部 | **需授权** | 电话通知（webhook/模拟） |
+| `notify_maintenance` | 外部 | **需授权** | 钉钉/webhook/模拟告警 |
 
 > 写工具必须经过 `commands` 执行器：前置校验 → dry-run → 执行 → 回读 → 一致才提交；不一致补偿回滚。
 > 规划中：`run_scenario`、`focus_device`、`acknowledge_anomaly`。

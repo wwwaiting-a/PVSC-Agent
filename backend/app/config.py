@@ -165,7 +165,6 @@ AGENT = {
     "base_url": "https://api.deepseek.com",
     "auto_run": True,                  # 异常出现时自动触发一次会话
     "auto_approve": True,              # 无人值守演示；生产应改为 False
-    "ops_phone": "13800000000",        # 电话通知的默认值班号（模拟）
     "trace_dir": "data/traces",
 }
 

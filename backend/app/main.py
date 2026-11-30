@@ -299,10 +299,7 @@ def agent_config() -> dict:
         "max_steps": rt.harness.max_steps,
         "tools": rt.tools.names(),
         "maintenance_webhook": bool(rt.provider.maintenance_url),
-        "phone_webhook": bool(rt.provider.phone_url),
         "dingtalk_webhook": bool(rt.provider.dingtalk_url),
-        "voice_provider": rt.provider.voice_provider,
-        "voice_configured": rt.provider.voice_configured,
     }
 
 

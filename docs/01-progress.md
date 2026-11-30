@@ -8,7 +8,7 @@
 
 新仓库只继承旧项目的**前端界面**和**日前 LP 模型**，其余文档、证据、旧仿真内核全部舍弃。
 0.2 完成**孪生内核**：虚拟时钟、SQLite 事件流、SSE、车辆到达控制、充电会话、储能、随机异常、状态快照，并把旧前端接回实时数据。
-0.3 完成**命令层、工具层、MVP Harness**：命令校验/回读/幂等/补偿、11 个工具、DeepSeek 适配器、PolicyModel 兜底、权限门、trace、异常 watcher、钉钉真消息与 Twilio 真电话（可模拟兜底）。
+0.3 完成**命令层、工具层、MVP Harness**：命令校验/回读/幂等/补偿、10 个工具、DeepSeek 适配器、PolicyModel 兜底、权限门、trace、异常 watcher、钉钉真消息（可模拟兜底）。
 
 | 能力 | 状态 |
 |---|---|
@@ -18,10 +18,10 @@
 | 事件流（append-only + SSE） | ✅ 完成 |
 | 领域异常（注入 + 生命周期） | ✅ 完成（**注入式，不是检测式**） |
 | 命令执行器（校验/回读/幂等/补偿） | ✅ 0.3 完成 |
-| 工具层（11 个工具） | ✅ 0.3 完成 |
+| 工具层（10 个工具） | ✅ 0.3 完成 |
 | Agent Harness（Session/Model/Permission/Trace） | ✅ 0.3 MVP |
 | DeepSeek / OpenAI 兼容适配 | ✅ 适配器完成；无 key 时 PolicyModel 兜底 |
-| 维修通知 / 电话 | ✅ 钉钉真消息 + Twilio 真电话（可选）+ 模拟兜底 |
+| 运维通知 | ✅ 钉钉真消息（可选）+ 模拟兜底 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
 | Agent Console UI | ✅ 0.3 完成（顶栏入口/会话/工具卡/审批/trace） |
 
@@ -67,7 +67,7 @@
 ```
 L4 交互面     旧前端（3D/看板/事件流）        ← 已接
 L3 Harness    Session/Model/Permission/Trace   ← 0.3 MVP
-L2 Tools      11 个工具 + 场景注入             ← 0.3
+L2 Tools      10 个工具 + 场景注入             ← 0.3
 L1 Kernel     时钟/状态/事件/命令执行器        ← 0.2/0.3
 L0 World      光伏/储能/充电/负荷模型          ← 0.2 最小实现
 ```
@@ -89,7 +89,7 @@ L0 World      光伏/储能/充电/负荷模型          ← 0.2 最小实现
 | CLI | `backend/app/kernel/demo.py` | 离线跑一天并打印摘要 |
 | 自检 | `backend/tools/kernel_check.py` | 完整性/到达/异常/可复现/压力 |
 | 命令层 | `backend/app/commands/` | schema、校验、幂等、回读、补偿 |
-| 工具层 | `backend/app/tools/` | 白名单、JSON Schema、读写权限、通知/电话 |
+| 工具层 | `backend/app/tools/` | 白名单、JSON Schema、读写权限、钉钉通知 |
 | Harness | `backend/app/harness/` | Session、Model、Policy、Permission、Trace、Watcher |
 | 自检 | `backend/tools/agent_check.py` | 命令/工具/权限/异常处置/trace |
 

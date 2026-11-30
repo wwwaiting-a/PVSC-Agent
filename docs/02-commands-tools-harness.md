@@ -15,7 +15,7 @@
    ↓
 Agent Harness（Session / Model / Permission / Trace）
    ↓ 只通过工具
-Tool Registry（11 个工具，白名单 + schema）
+Tool Registry（10 个工具，白名单 + schema）
    ↓ 写工具
 CommandExecutor（校验 / 幂等 / 应用 / 回读 / 补偿）
    ↓
@@ -128,7 +128,6 @@ POST /api/commands
 | `set_charger_limit` | write | 走 `CommandExecutor`，需授权 |
 | `clear_bess_override` | write | 走 `CommandExecutor`，需授权 |
 | `notify_maintenance` | external | 钉钉群机器人 / 通用 webhook / 模拟工单 |
-| `place_call` | external | Twilio 语音 / 阿里云语音通知 / 通用 webhook / 模拟通话 |
 
 ### 2.1 读工具
 
@@ -154,49 +153,29 @@ POST /api/commands
 
 ### 2.3 外部工具
 
-`notify_maintenance` / `place_call` 由 `NotificationProvider` 执行，优先级：
+`notify_maintenance` 由 `NotificationProvider` 执行，优先级：
 
 ```
-消息：钉钉群机器人 → MAINTENANCE_WEBHOOK_URL → 模拟
-电话：Twilio → 阿里云语音通知 → PHONE_WEBHOOK_URL → 模拟
+钉钉群机器人 → MAINTENANCE_WEBHOOK_URL → 模拟
 ```
 
 | 环境变量 | 作用 |
 |---|---|
 | `DINGTALK_WEBHOOK` | 钉钉群机器人 Webhook |
 | `DINGTALK_SECRET` | 钉钉加签密钥（可选） |
-| `VOICE_PROVIDER` | `twilio`（默认）或 `aliyun` |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Twilio 账号 |
-| `TWILIO_FROM_NUMBER` | Twilio 主叫号码（试用号） |
-| `TWILIO_LANGUAGE` / `TWILIO_VOICE` | 默认 `zh-CN` / `Polly.Zhiyu` |
-| `OPS_PHONE` | 默认被叫号码（E.164，如 +86138...） |
+| `MAINTENANCE_WEBHOOK_URL` | 通用 HTTP POST 地址（可选） |
 | `NOTIFY_TIMEOUT_S` | 超时，默认 5 s |
 
-#### Twilio 试用号
+- 钉钉消息是 markdown，包含设备、虚拟时间、异常 ID、详情；
+- 加了 `DINGTALK_SECRET` 就自动加签，没加就直接 POST；
+- 钉钉失败会返回 `status=failed` 和 `error`，不会静默成功；
+- 未配置任何通道时返回 `simulated=True` 和模拟工单号，并写 `notification.sent` 事件。
 
-- 使用 Calls API + **内联 TwiML**：`<Say language="zh-CN" voice="Polly.Zhiyu">` 直接播报 AI 写的告警，**不需要公网 webhook**；
-- Trial 账号**只能呼叫控制台里验证过的号码**，`From` 必须是 Twilio 号码；
-- 需要在 Twilio 控制台开启对应国家/地区的 Voice Geographic Permissions；
-- 失败会返回 `status=failed` 和 `error`，不会静默成功；
-- 语音中继不稳定时，可以设 `TWILIO_VOICE=` 留空，退回默认 TTS。
-
-#### 阿里云语音通知（备选）
-
-- `SingleCallByTts`，需要 AccessKey、`TtsCode` 模板、`CalledShowNumber` 主叫号；
-- 模板里用 `${content}` 接收 AI 生成的告警文本（变量名可用 `ALIYUN_TTS_CONTENT_KEY` 改）；
-- 国内号码需要企业实名与模板审核。
-
-#### 模拟兜底
-
-未配置任何通道时返回 `simulated=True` 和模拟工单号/通话号，并写 `notification.sent` 事件。
-**不会在没有配置的情况下真的打电话**；这保证断网/没账号时答辩仍然完整。
-
-联调命令：
+联调：
 
 ```powershell
 cd backend
 python tools/notify_check.py --dingtalk
-python tools/notify_check.py --call --to +86138...
 ```
 
 ---
@@ -253,7 +232,7 @@ python tools/notify_check.py --call --to +86138...
 
 | 场景 | 动作序列 |
 |---|---|
-| `bess.over_temp`（critical） | `notify_maintenance` → `place_call` → `set_bess_power 0` |
+| `bess.over_temp`（critical） | `notify_maintenance` → `set_bess_power 0` → `read_anomalies`；仍未恢复则说明已通知运维 |
 | `charger.fault` | `notify_maintenance` |
 | `grid.overload` | `set_bess_power 80`（SOC 低则 0）→ `notify_maintenance` |
 | 无异常 | `read_state` |
@@ -327,7 +306,7 @@ agent.final / agent.error
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/agent/config` | 模型、key 可用性、auto 配置、工具列表 |
-| GET | `/api/agent/tools` | 11 个工具的描述与 JSON Schema |
+| GET | `/api/agent/tools` | 10 个工具的描述与 JSON Schema |
 | POST | `/api/agent/run` | 手动触发会话 |
 | POST | `/api/agent/approve` | 批准/拒绝 pending 动作 |
 | GET | `/api/agent/sessions` | 最近会话摘要 |
@@ -358,10 +337,9 @@ anomaly.raised
 agent.session.started
 agent.tool_call (notify_maintenance)
 notification.sent (ticket)
-agent.tool_call (place_call)
-notification.sent (call)
 agent.tool_call (set_bess_power)
 command.requested/validated/applied/verified
+agent.tool_call (read_anomalies)
 agent.final
 ```
 
@@ -377,7 +355,7 @@ curl.exe -X POST http://127.0.0.1:8000/api/agent/approve `
   -d "{\"session_id\":\"as_...\",\"approve\":true,\"approved_by\":\"tester\"}"
 ```
 
-储能过温场景需要连续批准 `notify_maintenance`、`place_call`、`set_bess_power` 三个动作。
+储能过温场景需要连续批准 `notify_maintenance`、`set_bess_power` 两个动作；`read_anomalies` 是读工具，自动执行。
 
 ### 4.4 CLI
 
@@ -396,9 +374,9 @@ python -m app.harness.cli --prompt "请检查当前运行状态" --auto-approve
 |---|---|
 | 命令 | 合法/非法、回读、4 条事件、幂等、幂等冲突、超功率、Agent 未授权 |
 | 桩命令 | 限功率生效、超额定拒绝、清除覆盖、覆盖到期自动清除 |
-| 工具 | 未授权拒绝、已授权放行、维修通知、电话通知、notification.sent 落库 |
+| 工具 | 未授权拒绝、已授权放行、钉钉通知、notification.sent 落库 |
 | 权限 | 未授权停在 needs_approval、授权后执行、桩限功率生效 |
-| 异常 | PolicyModel 发出维修/电话/储能保险动作、trace 落盘 |
+| 异常 | PolicyModel 发出钉钉通知/储能保险动作、trace 落盘 |
 | 读取 | get_metrics、read_state、read_series、list_events、solve_plan |
 | 兜底 | 无 key 时 DeepSeekAdapter 退回 PolicyModel |
 
@@ -406,8 +384,8 @@ python -m app.harness.cli --prompt "请检查当前运行状态" --auto-approve
 
 ```
 session done
-tools: notify_maintenance, place_call, set_bess_power
-notification.sent ×2
+tools: notify_maintenance, set_bess_power, read_anomalies
+notification.sent ×1
 command.verified ×1
 bess.override = {kw: 0, by: auto:AGENT_AUTO_APPROVE, reason: over-temp fail-safe}
 ```
@@ -416,7 +394,6 @@ bess.override = {kw: 0, by: auto:AGENT_AUTO_APPROVE, reason: over-temp fail-safe
 
 ```
 run      -> needs_approval (notify_maintenance)
-approve  -> needs_approval (place_call)
 approve  -> needs_approval (set_bess_power)
 approve  -> done
 override -> {kw: 0, by: tester}
@@ -427,7 +404,7 @@ override -> {kw: 0, by: tester}
 ## 6. 当前边界
 
 1. **已联调 `deepseek-flash`**：真实模型能调用 `read_state` / `notify_maintenance` 等工具；复杂异常的 tool 提示词仍需调优。
-2. **Twilio Trial 只能呼叫已验证号码**：需要控制台验证 `To`、开启对应地区 Voice 权限；未配置/失败时自动模拟，不会假装成功。阿里云语音需要企业实名与模板审核。
+2. **只做钉钉通知，没有电话功能**：未配置/失败时自动模拟，不会假装成功。
 3. **Agent Console 还没有会话筛选、trace 回放、工具卡重跑**。
 4. **session 在内存、trace 在文件**：进程重启后会话列表清空，trace 保留。
 5. **幂等缓存是内存**：重启后失效。

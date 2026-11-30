@@ -22,14 +22,14 @@
 | 事件流（SQLite append-only + SSE） | ✅ REST 增量 + SSE 实时 |
 | 继承的前端（3D + 看板 + 事件流） | ✅ 已接实时数据 |
 | 命令执行器（校验/回读/幂等/补偿） | ✅ 3 个写动作 |
-| 工具层（11 个工具） | ✅ 读写/外部工具，白名单 + schema |
+| 工具层（10 个工具） | ✅ 读写/外部工具，白名单 + schema |
 | MVP Harness（Session/Model/Permission/Trace） | ✅ 可跑 |
 | DeepSeek / OpenAI 兼容适配 | ✅ 有 key 用 LLM；无 key 走 PolicyModel |
-| 维修通知 / 电话 | ✅ 钉钉真消息 + Twilio 真电话（可选）+ 模拟兜底 |
+| 运维通知 | ✅ 钉钉真消息（可选）+ 模拟兜底 |
 | 异常检测 / 确认 / 关闭 | ⬜ 未做 |
 | Agent Console UI | ✅ 顶栏入口 + 会话/工具卡/审批/trace |
 
-> 0.3 已经能端到端跑：异常 → watcher → Agent 会话 → 维修通知/电话 → 储能/桩命令 → 回读 → trace。
+> 0.3 已经能端到端跑：异常 → watcher → Agent 会话 → 钉钉告警 → 储能/桩命令 → 回读 → trace。
 > 角色仍是"演示可用"，不是生产系统。
 
 ## 快速开始
@@ -59,30 +59,22 @@ $env:AGENT_AUTO_APPROVE="1"            # 0 = 每个写动作都要人工批准
 也可以复制 `.env.example` 为 `.env` 填好，直接 `.\start.cmd`。
 没有 key 也能完整运行：Harness 自动退回确定性 `PolicyModel`。
 
-### 接真实消息 / 电话
+### 接钉钉真消息
 
 ```ini
 DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=...
 DINGTALK_SECRET=
-
-VOICE_PROVIDER=twilio
-TWILIO_ACCOUNT_SID=AC...
-TWILIO_AUTH_TOKEN=...
-TWILIO_FROM_NUMBER=+1...
-OPS_PHONE=+86...
 ```
 
 - 钉钉群机器人：所有 warning/critical 直接发真消息；
-- Twilio 试用号：critical 且本地处置无效时拨真电话，内联 TwiML 用 `Polly.Zhiyu` 播中文；
-- Trial 只能呼叫 Twilio 控制台验证过的号码，并需开启对应地区 Voice 权限；
-- 未配置或调用失败会自动落回模拟，不会假装成功。
+- 未配置或调用失败会自动落回模拟，不会假装成功；
+- 只做通知，不提供电话功能。
 
 联调：
 
 ```powershell
 cd backend
 python tools/notify_check.py --dingtalk
-python tools/notify_check.py --call --to +86138...
 ```
 
 ## 分层
@@ -90,7 +82,7 @@ python tools/notify_check.py --call --to +86138...
 ```
 L4 交互面     旧前端（3D/看板/事件流）        ← 已接
 L3 Harness    Session / Model / Permission / Trace / Watcher  ← 0.3 MVP
-L2 Tools      11 个工具 + 场景注入             ← 0.3
+L2 Tools      10 个工具 + 场景注入             ← 0.3
 L1 Kernel     时钟 / 状态 / 事件 / 命令执行器  ← 0.2/0.3
 L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 ```
@@ -143,11 +135,11 @@ L0 World      光伏 / 储能 / 充电 / 负荷模型    ← 0.2 最小实现
 生命周期：`requested → validated → applied → verified`，失败走 `rejected` 或 `compensated`。
 支持幂等键、回读校验、不一致回滚；Agent 写命令必须有 `approved_by`。
 
-### 工具（11 个）
+### 工具（10 个）
 
 读：`read_state`、`read_series`、`list_events`、`get_metrics`、`read_anomalies`、`solve_plan`
 写：`set_bess_power`、`set_charger_limit`、`clear_bess_override`
-外部：`notify_maintenance`、`place_call`
+外部：`notify_maintenance`
 
 详见 [docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)。
 
@@ -211,7 +203,7 @@ PVSC-Agent/
 │  │  ├─ main.py              API（kernel + agent + commands + 静态托管）
 │  │  ├─ kernel/             时钟/事件/到达/异常/仿真/SSE
 │  │  ├─ commands/           schema、执行器、回读、补偿
-│  │  ├─ tools/              注册表、内置工具、通知/电话
+│  │  ├─ tools/              注册表、内置工具、钉钉通知
 │  │  ├─ harness/            session/model/policy/permission/trace/watcher
 │  │  └─ models/lp_plan.py   继承的日前 LP
 │  ├─ tools/                 kernel_check.py / agent_check.py

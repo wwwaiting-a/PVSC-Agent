@@ -99,10 +99,7 @@ export interface AgentConfig {
   max_steps: number
   tools: string[]
   maintenance_webhook: boolean
-  phone_webhook: boolean
   dingtalk_webhook?: boolean
-  voice_provider?: string
-  voice_configured?: boolean
 }
 
 export interface AgentToolCall {
