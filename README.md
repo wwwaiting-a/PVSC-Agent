@@ -4,7 +4,7 @@
 
 > 事件是事实，命令是意图，工具是动作面，Session 是工作单元，Trace 是证据，页面是投影。
 
-- 当前版本：`0.6.1`
+- 当前版本：`0.6.2`
 - 运行地址：<http://127.0.0.1:8000>
 - 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 - 车辆建模：[docs/vehicles.md](docs/vehicles.md) / [Word 文档](docs/PVSC-Agent-车辆建模.docx)
@@ -62,6 +62,7 @@ DINGTALK_SECRET=
 | `AGENT_AUTO_APPROVE` | `1` | 写/外部动作是否自动授权；UI 可切换 |
 | `AGENT_AUTO_ENGINE` | `policy` | 自动异常走 PolicyModel（0 token）或 LLM |
 | `SIM_HORIZON_DAYS` | `7` | 仿真时间窗（虚拟日） |
+| `SIM_ANOMALY_PER_DAY` | `6.0` | 随机异常期望条数/天；验证时设为 0 |
 | `DINGTALK_WEBHOOK` | 空 | 钉钉群机器人；为空则模拟 |
 | `DINGTALK_SECRET` | 空 | 钉钉加签密钥 |
 | `KERNEL_DB` | `backend/data/kernel.db` | SQLite 路径 |
@@ -520,6 +521,23 @@ python tools/notify_check.py --dingtalk
 ```
 
 当前 `kernel_check` / `agent_check` / `detection_check` 均 ALL PASS。
+
+### 6.1 验证证据
+
+```powershell
+cd backend
+
+# 五场景：正常 / 故障 / 插单 / 非法 / 降级
+python tools/scenario_evidence.py
+
+# P95 + Soak；soak 默认 10 分钟，可改 30
+python tools/perf_check.py --soak-minutes 10
+```
+
+- [五场景证据](docs/evidence/summary.md)
+- [P95](docs/evidence/p95.md)
+- [Soak](docs/evidence/soak.md)
+- [证据索引](docs/evidence/README.md)
 
 ---
 

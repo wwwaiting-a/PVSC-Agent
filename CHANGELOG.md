@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.2 — 2026-11-24
+
+补齐五场景证据与性能证据。
+
+### 新增
+- `tools/scenario_evidence.py`：正常 / 故障 / 插单 / 非法 / 降级五场景自动跑测与截图
+- `tools/perf_check.py`：3 轮 × 200 请求 P95/P99 + Soak（RSS、seq、错误）
+- `docs/evidence/`：场景截图、metrics/state/events、P95/Soak 结果
+- `SIM_ANOMALY_PER_DAY`：验证时关闭随机异常，保证五场景可复现
+
 ## 0.6.1 — 2026-11-24
 
 修复手动故障注入后检测延迟/不触发。

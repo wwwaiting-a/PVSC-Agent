@@ -131,7 +131,7 @@ KERNEL = {
     "queue_capacity": 8,     # 排队上限；再来的车直接拒绝（并记事件）
     "max_arrivals_10min": 8, # 任意 10 分钟窗口内的到达上限
     "max_arrivals_hour": 24, # 任意小时内的到达上限
-    "anomaly_per_day": 6.0,  # 异常事件的期望条数/天
+    "anomaly_per_day": float(os.getenv("SIM_ANOMALY_PER_DAY", "6.0")),  # 异常事件的期望条数/天
     "anomaly_max_active": 2, # 同时存在的异常上限
     "horizon_days": float(os.getenv("SIM_HORIZON_DAYS", "7")),  # 仿真时间窗（虚拟日）
     "done_hold_s": 180,      # 充满后占用车位的时长
