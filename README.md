@@ -11,8 +11,6 @@
 - 当前版本：`0.7.1`
 - 运行地址：<http://127.0.0.1:8000>
 - 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
-- 车辆建模：[docs/vehicles.md](docs/vehicles.md) / [Word 文档](docs/PVSC-Agent-车辆建模.docx)
-- 课程报告：[PVSC-Agent 数字孪生课程报告](docs/PVSC-Agent-数字孪生课程报告.docx)
 
 ![站级界面](docs/kernel-live.png)
 
@@ -688,7 +686,7 @@ python tools/notify_check.py --dingtalk
 
 当前 `kernel_check` / `agent_check` / `detection_check` 均 ALL PASS。
 
-### 6.1 验证证据
+### 6.1 验证脚本
 
 ```powershell
 cd backend
@@ -700,10 +698,7 @@ python tools/scenario_evidence.py
 python tools/perf_check.py --soak-minutes 10
 ```
 
-- [五场景证据](docs/evidence/summary.md)
-- [P95](docs/evidence/p95.md)
-- [Soak](docs/evidence/soak.md)
-- [证据索引](docs/evidence/README.md)
+验证脚本保留在 `backend/tools/`；生成的截图、JSON 和课程报告不随仓库提交，已归档到仓库外。
 
 ---
 
@@ -746,7 +741,7 @@ PVSC-Agent/
 │  └─ requirements.txt
 ├─ frontend/                     3D / KPI / 事件流 / Agent Console / 历史
 ├─ render/                       车辆 3D 渲染源码（actual.ts / actual.html）
-└─ docs/                         架构、进度、命令/工具/Harness、车辆、报告、五场景与性能证据
+└─ docs/                         命令/工具/Harness 文档与首页截图
 ```
 
 ---
