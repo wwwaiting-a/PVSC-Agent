@@ -1,0 +1,5 @@
+fastapi>=0.105
+uvicorn>=0.25
+pydantic>=2.5
+numpy>=1.26
+scipy>=1.11
