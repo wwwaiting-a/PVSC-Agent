@@ -11,6 +11,7 @@
 - 新仓库只继承**前端界面**和**日前 LP 模型**，其余重新设计
 - 深入文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/01-progress.md](docs/01-progress.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 - **车辆建模手册**：[docs/vehicles.md](docs/vehicles.md)
+- **车辆建模 Word**：[docs/PVSC-Agent-车辆建模.docx](docs/PVSC-Agent-车辆建模.docx)
 
 ![实时界面](docs/kernel-live.png)
 

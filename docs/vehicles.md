@@ -3,11 +3,12 @@
 > 光储充一体化充电站数字孪生中的 6 类车辆：建模示意、参数口径与充电行为。
 >
 > - 参数来源：`backend/app/config.py` 的 `VEHICLES`
-> - 图片生成：`backend/tools/vehicle_cards.py`（程序化三视图，不是官方图片）
+> - 图片生成：`render/actual.html` + Three.js（复用系统 `buildCar`，3D 场景侧视渲染，不是官方图片）
 > - 车身尺寸 / 续航 / 座位：公开资料典型值，仅用于场景建模，**以官方数据为准**
 > - 当前文档版本：`0.6.0`
+> - Word 文档：[`PVSC-Agent-车辆建模.docx`](PVSC-Agent-车辆建模.docx)
 
-![车辆建模总览](vehicles/00-overview.png)
+![车辆建模总览](vehicles-3d/00-overview.png)
 
 ---
 
@@ -30,7 +31,7 @@
 
 ## 1. 五菱宏光 MINIEV
 
-![MINIEV](vehicles/01-mini-ev.png)
+![MINIEV](vehicles-3d/01-mini-ev.png)
 
 ### 参数
 
@@ -58,7 +59,7 @@
 
 ## 2. 比亚迪海豚
 
-![比亚迪海豚](vehicles/02-byd-dolphin.png)
+![比亚迪海豚](vehicles-3d/02-byd-dolphin.png)
 
 ### 参数
 
@@ -86,7 +87,7 @@
 
 ## 3. 特斯拉 Model 3
 
-![特斯拉 Model 3](vehicles/03-tesla-m3.png)
+![特斯拉 Model 3](vehicles-3d/03-tesla-m3.png)
 
 ### 参数
 
@@ -114,7 +115,7 @@
 
 ## 4. 比亚迪汉 EV
 
-![比亚迪汉 EV](vehicles/04-byd-han.png)
+![比亚迪汉 EV](vehicles-3d/04-byd-han.png)
 
 ### 参数
 
@@ -142,7 +143,7 @@
 
 ## 5. 蔚来 ET5
 
-![蔚来 ET5](vehicles/05-nio-et5.png)
+![蔚来 ET5](vehicles-3d/05-nio-et5.png)
 
 ### 参数
 
@@ -170,7 +171,7 @@
 
 ## 6. 理想 MEGA
 
-![理想 MEGA](vehicles/06-li-mega.png)
+![理想 MEGA](vehicles-3d/06-li-mega.png)
 
 ### 参数
 
@@ -253,17 +254,19 @@ ArrivalModel
 
 ### 8.4 图片说明
 
-本手册中的图片由 `backend/tools/vehicle_cards.py` 程序化绘制：
+本手册中的图片由 `render/actual.html` 在 Three.js 场景中程序化渲染，车辆模型直接复用系统 `frontend/src/three/props.ts` 的 `buildCar`：
 
-- 侧视 / 前视 / 顶视三视图；
-- 参数卡 + 充电曲线；
-- 不是官方照片、不是官方 CAD，仅用于课程项目与文档说明。
+- 暗色摄影棚、环形地台、网格地面；
+- 侧前 45° 视角；
+- 车辆模型直接复用系统 `buildCar`，不是官方照片、不是官方 CAD。
 
 重新生成：
 
 ```powershell
-cd backend
-python tools/vehicle_cards.py
+# 在项目根目录启动静态服务
+python -m http.server 8123
+# 另一个终端
+python backend/tools/render_vehicle_images.py
 ```
 
 ---
