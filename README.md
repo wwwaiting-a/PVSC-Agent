@@ -781,7 +781,7 @@ PVSC-Agent/
 
 ```text
 MIT License
-Copyright (c) 2026 PVSC-Agent contributors
+Copyright (c) 2026 wwwaiting
 ```
 
 你可以自由使用、修改、分发和商用，但需要保留版权声明和许可证文本。
