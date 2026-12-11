@@ -1,8 +1,8 @@
-name: Nightly soak
+name: Monthly soak
 
 on:
   schedule:
-    - cron: "0 18 * * *"   # 02:00 Asia/Shanghai
+    - cron: "0 18 1 * *"   # 每月 1 日 02:00 Asia/Shanghai
   workflow_dispatch:
 
 permissions:
