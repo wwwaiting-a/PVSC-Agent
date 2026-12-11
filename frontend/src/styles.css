@@ -1419,6 +1419,11 @@ button {
   color: var(--muted);
 }
 
+.agent-step-head .agent-decision {
+  color: var(--ok);
+  font-weight: 500;
+}
+
 .agent-step-head time {
   margin-left: auto;
   color: var(--faint);

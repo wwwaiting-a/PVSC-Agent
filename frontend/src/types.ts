@@ -125,6 +125,14 @@ export interface AgentConfig {
   tools: string[]
   maintenance_webhook: boolean
   dingtalk_webhook?: boolean
+  jev?: {
+    enabled: boolean
+    available: boolean
+    model: string
+    base_url?: string
+    timeout_s?: number
+    min_confidence?: number
+  }
 }
 
 export interface AgentUsage {
@@ -181,6 +189,17 @@ export interface AgentStep {
   result?: string
   path?: string
   usage?: Record<string, number>
+  meta?: {
+    decision?: string
+    strategy?: string
+    confidence?: number
+    severity?: number | null
+    needs_human?: boolean
+    latency_ms?: number
+    model?: string
+    reason?: string
+    [key: string]: unknown
+  }
 }
 
 export interface AgentSession {

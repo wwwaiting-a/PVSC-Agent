@@ -217,6 +217,9 @@ export default function AgentConsole() {
           <span className={cfg?.maintenance_webhook || cfg?.dingtalk_webhook ? 'on' : ''}>
             通知 {cfg?.maintenance_webhook || cfg?.dingtalk_webhook ? '已接' : '模拟'}
           </span>
+          <span className={cfg?.jev?.available ? 'on' : ''}>
+            Jev {cfg?.jev?.enabled ? (cfg?.jev?.available ? '可用' : '未配置') : '关闭'}
+          </span>
         </div>
 
         <div className="agent-usage">
@@ -366,6 +369,15 @@ function ModelStep({ step }: { step: AgentStep }) {
       <div className="agent-step-head">
         <span>模型</span>
         <em>{step.model ?? ''}</em>
+        {step.meta?.decision && (
+          <em className="agent-decision">
+            {step.meta.decision === 'jev' ? 'Jev' : 'Policy'}
+            {step.meta.strategy ? ` · ${step.meta.strategy}` : ''}
+            {typeof step.meta.confidence === 'number'
+              ? ` · ${step.meta.confidence.toFixed(2)}`
+              : ''}
+          </em>
+        )}
         {step.ms !== undefined && <time>{Math.round(step.ms)} ms</time>}
       </div>
       <div className="agent-step-text">
