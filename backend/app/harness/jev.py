@@ -64,6 +64,7 @@ class JevClient:
             self.api_key = (
                 os.getenv("JEV_API_KEY", "").strip()
                 or os.getenv("TYPESAFE_API_KEY", "").strip()
+                or os.getenv("OPENROUTER_API_KEY", "").strip()
             )
         else:
             self.api_key = api_key.strip()
@@ -117,6 +118,10 @@ class JevClient:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+        # OpenRouter 建议带上来源头；TypeSafe 直连时忽略。
+        if "openrouter.ai" in self.base_url:
+            headers["HTTP-Referer"] = "https://github.com/wwwaiting-a/PVSC-Agent"
+            headers["X-Title"] = "PVSC-Agent"
         url = f"{self.base_url}/systemone"
         t0 = time.perf_counter()
         try:

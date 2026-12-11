@@ -623,7 +623,7 @@ notify_maintenance
 
 `GET /api/report/daily.pdf` 用 Edge headless 生成单页 A4 日报。
 
-### 4.9 Jev 快速决策层（可选）
+### 4.9 Jev / OpenRouter 决策层（可选）
 
 Jev（TypeSafe System One）是一个**有界决策模型**，不是聊天模型。它只回答：
 
@@ -646,19 +646,58 @@ anomaly.detected
 `needs_human=true` 时只生成通知，不自动执行写操作。Jev 的超时、低置信度、未知策略和 `needs_human` 都会退回 PolicyModel，不会中断主循环。
 
 ```ini
+# TypeSafe 官方 Jev
 JEV_ENABLED=1
 TYPESAFE_API_KEY=...
 JEV_BASE_URL=https://api.typesafe.ai/v1
 JEV_MODEL=jev-latest
 JEV_TIMEOUT_S=1.5
 JEV_MIN_CONFIDENCE=0.60
+
+# 或：OpenRouter 上的兼容决策模型
+# JEV_ENABLED=1
+# OPENROUTER_API_KEY=sk-or-v1-...
+# JEV_BASE_URL=https://openrouter.ai/api/v1
+# JEV_MODEL=antdigital/lingdt-decision-fast-1.0:free
+# JEV_TIMEOUT_S=3.0
+# JEV_MIN_CONFIDENCE=0.60
 ```
+
+### OpenRouter Key 获取
+
+1. 注册或登录 <https://openrouter.ai/>
+2. 打开 <https://openrouter.ai/keys>
+3. 点击 **Create Key**
+4. 复制 `sk-or-v1-...`
+5. 写入项目根目录 `.env`：
+
+```ini
+JEV_ENABLED=1
+OPENROUTER_API_KEY=sk-or-v1-...
+JEV_BASE_URL=https://openrouter.ai/api/v1
+JEV_MODEL=antdigital/lingdt-decision-fast-1.0:free
+JEV_TIMEOUT_S=3.0
+JEV_MIN_CONFIDENCE=0.60
+```
+
+`OPENROUTER_API_KEY` 不会提交到 Git。免费模型仍需 OpenRouter 账号和 Key；免费额度、限流和可用性由平台决定。
+
+当前模型页面：<https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free>  
+它属于 Decisions API，返回 `choice / score / noul`，与 Jev 同协议；项目不需要改代码，只改配置。
+
+注意：免费模型不是生产 SLA。页面显示的近期 uptime 和 P50 延迟会波动；超时、限流或服务不可用时，项目会回退 PolicyModel。
 
 验证方式：
 
 ```powershell
 cd backend
 python tools/jev_check.py
+
+# 检查当前配置的决策 provider（不打印 Key）
+python tools/decision_check.py
+
+# 真实发一次合成决策请求
+python tools/decision_check.py --live
 ```
 
 ```text
@@ -713,6 +752,9 @@ python tools/agent_check.py
 
 # Jev 策略选择、缓存、低置信度与 needs_human 兜底
 python tools/jev_check.py
+
+# 当前决策 provider / 真实连通性
+python tools/decision_check.py
 
 # 检测服务：遥测 -> anomaly.detected
 python tools/detection_check.py
@@ -861,7 +903,7 @@ PVSC-Agent/
 │  │  ├─ tools/                 registry + builtin + provider
 │  │  ├─ harness/               session/model/policy/permission/loop/trace/watcher
 │  │  └─ models/lp_plan.py      日前 LP
-│  ├─ tools/                    kernel_check / agent_check / detection_check / notify_check / perf_check / perf_gate
+│  ├─ tools/                    kernel_check / agent_check / detection_check / notify_check / perf_check / perf_gate / decision_check
 │  ├─ data/                     .gitkeep；运行时生成 kernel.db、traces（gitignore）
 │  └─ requirements.txt
 ├─ frontend/                     3D / KPI / 事件流 / Agent Console / 历史
@@ -893,7 +935,7 @@ PVSC-Agent/
 ## 10. 安全与密钥
 
 - 代码仓库不包含任何真实 API Key、Webhook 或数据库密码。
-- `DEEPSEEK_API_KEY`、`TYPESAFE_API_KEY`、`MAINTENANCE_WEBHOOK_URL` 只从环境变量读取。
+- `DEEPSEEK_API_KEY`、`TYPESAFE_API_KEY`、`OPENROUTER_API_KEY`、`MAINTENANCE_WEBHOOK_URL` 只从环境变量读取。
 - 本地复制 `.env.example` 为 `.env` 后填写；`.env` 已在 `.gitignore` 中，不会进入提交。
 - 如果 Key 曾经出现在截图、日志或提交历史里，应立即在对应平台轮换，而不是只删除文件。
 - SQLite 不使用数据库密码；运行数据位于 `backend/data/`，默认不提交。
