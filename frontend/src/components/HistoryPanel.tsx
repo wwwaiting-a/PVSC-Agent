@@ -65,6 +65,7 @@ export default function HistoryPanel() {
 
   const steps = detail?.steps.filter((s) => s.phase !== 'trace') ?? []
   const trace = detail?.steps.find((s) => s.phase === 'trace')
+  const jevUsed = steps.some((s) => s.meta?.decision === 'jev')
 
   return (
     <>
@@ -140,6 +141,7 @@ export default function HistoryPanel() {
                   <div>
                     <b>{TRIGGER_LABEL[detail.trigger] ?? detail.trigger}</b>
                     <span> · {detail.model}</span>
+                    {jevUsed && <span className="history-decision-head"> · Jev</span>}
                     <span> · {detail.usage?.total_tokens ?? 0} tok</span>
                   </div>
                   <code>{detail.id}</code>
@@ -157,7 +159,18 @@ export default function HistoryPanel() {
                   {steps.map((s) => (
                     <div key={s.n} className={`history-step ${s.phase}`}>
                       <span>{s.phase === 'tool' ? '工具' : '模型'}</span>
-                      <b>{s.tool ?? s.model ?? ''}</b>
+                      <b>
+                        {s.tool ?? s.model ?? ''}
+                        {s.meta?.decision && (
+                          <i className="history-decision">
+                            {s.meta.decision === 'jev' ? 'Jev' : 'Policy'}
+                            {s.meta.strategy ? ` · ${s.meta.strategy}` : ''}
+                            {typeof s.meta.confidence === 'number'
+                              ? ` · ${s.meta.confidence.toFixed(2)}`
+                              : ''}
+                          </i>
+                        )}
+                      </b>
                       <em>{s.ms !== undefined ? `${Math.round(s.ms)} ms` : ''}</em>
                       <p>
                         {s.phase === 'tool'

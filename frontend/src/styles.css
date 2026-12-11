@@ -1856,6 +1856,21 @@ button {
   font-weight: 600;
 }
 
+.history-decision {
+  margin-left: 5px;
+  color: var(--ok);
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.history-decision-head {
+  color: var(--ok);
+  font-size: 10px;
+  font-weight: 500;
+}
+
 .history-step > em {
   font-style: normal;
   color: var(--muted);
