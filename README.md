@@ -792,7 +792,7 @@ python tools/perf_check.py --concurrency 16 --skip-soak
 | Workflow | 触发 | 内容 |
 |---|---|---|
 | `ci.yml` | push / PR | 后端自检 + 前端 `tsc + vite build` + 8 并发 P95 门禁 |
-| `soak.yml` | 每天定时 / 手动 | 10 分钟 Soak + P95 / 错误率 / RSS 增长门禁 |
+| `soak.yml` | 每月 1 日 / 手动 | 10 分钟 Soak + P95 / 错误率 / RSS 增长门禁 |
 | `scenario.yml` | 每周定时 / 手动 | Playwright 五场景截图，上传 evidence artifact |
 
 `ci.yml` 会运行：
@@ -811,7 +811,7 @@ perf_gate.py --max-p95-ms 300
 
 - 任一接口 P95 超过 `300 ms`：失败
 - 请求错误数大于 `0`：失败
-- Nightly Soak 额外检查：错误数必须为 `0`，RSS 增长不超过 `50 MB`
+- 每月 Soak 额外检查：错误数必须为 `0`，RSS 增长不超过 `50 MB`
 
 `300 ms` 是 GitHub 共享 runner 的粗粒度阈值，比本地实测的 `< 50 ms` 宽，用于拦截明显退化；本地基准仍应保持在 50 ms 以内。
 
@@ -834,7 +834,7 @@ PVSC-Agent/
 ├─ LICENSE                       MIT
 ├─ ARCHITECTURE.md
 ├─ CHANGELOG.md
-├─ .github/workflows/            CI / nightly soak / scenario evidence
+├─ .github/workflows/            CI / monthly soak / scenario evidence
 ├─ start.cmd / start.ps1
 ├─ start-web.cmd / stop-web.cmd
 ├─ .env.example
