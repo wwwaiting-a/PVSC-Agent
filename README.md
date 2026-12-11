@@ -3,6 +3,7 @@
 **光储充一体化充电站的数字孪生，以 Agent 为中心、以事件为事实。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/wwwaiting-a/PVSC-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwaiting-a/PVSC-Agent/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](backend/requirements.txt)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg)](frontend/package.json)
 
@@ -784,6 +785,45 @@ python tools/perf_check.py --concurrency 16 --skip-soak
 - 10 分钟 Soak 的 RSS 增长 2.4 MB，事件序号持续推进，未出现错误采样；这只能说明短时无泄漏迹象，不能替代 30 分钟或更长测试。
 - 压测不包含 LLM 调用和 SSE 长连接，因此不能把这里的数字外推为 Agent 端到端延迟。
 
+### 6.5 CI 回归门禁
+
+仓库包含三套 GitHub Actions：
+
+| Workflow | 触发 | 内容 |
+|---|---|---|
+| `ci.yml` | push / PR | 后端自检 + 前端 `tsc + vite build` + 8 并发 P95 门禁 |
+| `soak.yml` | 每天定时 / 手动 | 10 分钟 Soak + P95 / 错误率 / RSS 增长门禁 |
+| `scenario.yml` | 每周定时 / 手动 | Playwright 五场景截图，上传 evidence artifact |
+
+`ci.yml` 会运行：
+
+```text
+kernel_check.py
+agent_check.py
+detection_check.py
+jev_check.py
+npm run build
+perf_check.py --concurrency 8 --skip-soak
+perf_gate.py --max-p95-ms 300
+```
+
+性能门禁由 `backend/tools/perf_gate.py` 读取 `docs/evidence/p95-8.json`：
+
+- 任一接口 P95 超过 `300 ms`：失败
+- 请求错误数大于 `0`：失败
+- Nightly Soak 额外检查：错误数必须为 `0`，RSS 增长不超过 `50 MB`
+
+`300 ms` 是 GitHub 共享 runner 的粗粒度阈值，比本地实测的 `< 50 ms` 宽，用于拦截明显退化；本地基准仍应保持在 50 ms 以内。
+
+本地预跑：
+
+```powershell
+python backend/tools/perf_check.py --concurrency 8 --skip-soak
+python backend/tools/perf_gate.py --json docs/evidence/p95-8.json --max-p95-ms 300
+```
+
+`scenario.yml` 单独运行，因为需要构建前端并安装 Playwright Chromium，放到每次 push 会明显拖慢 CI。
+
 ---
 
 ## 7. 目录
@@ -794,6 +834,7 @@ PVSC-Agent/
 ├─ LICENSE                       MIT
 ├─ ARCHITECTURE.md
 ├─ CHANGELOG.md
+├─ .github/workflows/            CI / nightly soak / scenario evidence
 ├─ start.cmd / start.ps1
 ├─ start-web.cmd / stop-web.cmd
 ├─ .env.example
@@ -820,7 +861,7 @@ PVSC-Agent/
 │  │  ├─ tools/                 registry + builtin + provider
 │  │  ├─ harness/               session/model/policy/permission/loop/trace/watcher
 │  │  └─ models/lp_plan.py      日前 LP
-│  ├─ tools/                    kernel_check / agent_check / detection_check / notify_check / perf_check
+│  ├─ tools/                    kernel_check / agent_check / detection_check / notify_check / perf_check / perf_gate
 │  ├─ data/                     .gitkeep；运行时生成 kernel.db、traces（gitignore）
 │  └─ requirements.txt
 ├─ frontend/                     3D / KPI / 事件流 / Agent Console / 历史

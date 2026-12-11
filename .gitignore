@@ -27,3 +27,6 @@ render/actual.js
 .env
 .env.local
 .env.*.local
+
+# CI/local performance artifacts
+docs/evidence/

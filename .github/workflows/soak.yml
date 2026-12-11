@@ -1,0 +1,52 @@
+name: Nightly soak
+
+on:
+  schedule:
+    - cron: "0 18 * * *"   # 02:00 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-soak
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    name: 10-minute soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Run 10-minute soak
+        run: python backend/tools/perf_check.py --concurrency 8 --soak-minutes 10
+
+      - name: Enforce P95 and soak budgets
+        run: >-
+          python backend/tools/perf_gate.py
+          --json docs/evidence/p95-8.json
+          --soak-json docs/evidence/soak.json
+          --max-p95-ms 300
+          --max-errors 0
+          --max-rss-growth-mb 50
+
+      - name: Upload soak evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-evidence
+          path: |
+            docs/evidence/p95-8.*
+            docs/evidence/soak.*
+          if-no-files-found: warn

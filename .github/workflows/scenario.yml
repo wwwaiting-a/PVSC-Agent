@@ -1,0 +1,58 @@
+name: Scenario evidence
+
+on:
+  schedule:
+    - cron: "0 17 * * 0"   # Monday 01:00 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scenario-evidence
+  cancel-in-progress: false
+
+jobs:
+  evidence:
+    name: Five-scenario screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python -m pip install playwright
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Build frontend for evidence server
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Capture five scenarios
+        run: python backend/tools/scenario_evidence.py
+
+      - name: Upload scenario evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenario-evidence
+          path: docs/evidence/
+          if-no-files-found: warn

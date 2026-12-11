@@ -26,6 +26,15 @@ PORT = 8010
 BASE = f"http://127.0.0.1:{PORT}"
 
 
+def launch_browser(p):
+    """Prefer Edge locally; fall back to Playwright Chromium in CI/Linux."""
+    args = ["--enable-unsafe-swiftshader", "--hide-scrollbars"]
+    try:
+        return p.chromium.launch(channel="msedge", headless=True, args=args)
+    except Exception:
+        return p.chromium.launch(headless=True, args=args)
+
+
 def wait_health(base: str, timeout: float = 40.0) -> bool:
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -144,10 +153,7 @@ def run() -> None:
         if not wait_health(BASE):
             raise RuntimeError("evidence server failed to start")
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                channel="msedge", headless=True,
-                args=["--enable-unsafe-swiftshader", "--hide-scrollbars"],
-            )
+            browser = launch_browser(p)
 
             # 1) normal：推进到 08:30 左右
             set_speed(BASE, 900)
@@ -234,10 +240,7 @@ def run() -> None:
                    json={"kind": "charger.fault", "duration_s": 600}, timeout=10)
         time.sleep(4)
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                channel="msedge", headless=True,
-                args=["--enable-unsafe-swiftshader", "--hide-scrollbars"],
-            )
+            browser = launch_browser(p)
             page = browser.new_page(viewport={"width": 1600, "height": 1000})
             page.goto("http://127.0.0.1:8012", wait_until="domcontentloaded", timeout=30000)
             page.wait_for_timeout(2000)
