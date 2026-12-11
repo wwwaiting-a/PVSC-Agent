@@ -194,7 +194,7 @@
 - 快照事件 `state.snapshot`（60 s）+ 全量 `snapshot()` 接口
 - `tools/kernel_check.py`：7 天完整性/到达/异常/可复现/压力自检
 - `app/kernel/demo.py`：离线跑一天并打印事件流摘要
-- `/api/kernel/*` 接口 + `/api/stream`、`/api/state`、`/api/series` 兼容旧前端
+- `/api/kernel/*` 接口 + `/api/stream`、`/api/state`、`/api/series` 兼容前端
 
 ### 修复
 - 异常 ID 改为计数器生成，保证同种子事件流完全可复现
@@ -203,19 +203,11 @@
 
 ## 0.1.0 — 2026-11-23
 
-新仓库起点，只做"资产继承 + 边界清理"，不引入新功能。
-
-### 继承
-- 前端三维场景与界面：`frontend/src/three`、`frontend/src/components`、样式与类型
-- 日前 LP 模型：`backend/app/models/lp_plan.py`（已与旧 Engine / Store 解耦）
-- 站级参数：`backend/app/config.py`（光伏、储能、充电桩、电价、车型）
-
-### 舍弃
-- 旧项目的 `docs/01`–`05`、证据 JSON、截图、课程要求整理
-- 旧仿真内核（engine / db / bus / api / SSE）
-- 旧工具脚本与测试（后续按新架构重写）
-- 旧前端构建产物与依赖目录
+首个可运行版本，完成基础架构、三维界面与日前 LP 接入。
 
 ### 新增
+- 前端三维场景与界面：`frontend/src/three`、`frontend/src/components`、样式与类型
+- 日前 LP 模型：`backend/app/models/lp_plan.py`，与仿真内核解耦
+- 站级参数：`backend/app/config.py`（光伏、储能、充电桩、电价、车型）
 - `ARCHITECTURE.md`：Agent Harness 目标架构与模块边界
 - 最小后端：健康检查、catalog、LP 计划、静态托管

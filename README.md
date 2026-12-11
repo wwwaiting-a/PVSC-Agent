@@ -632,6 +632,52 @@ notify_maintenance
 
 `GET /api/report/daily.pdf` 用 Edge headless 生成单页 A4 日报。
 
+### 4.9 Jev 快速决策层（可选）
+
+Jev（TypeSafe System One）是一个**有界决策模型**，不是聊天模型。它只回答：
+
+- 在给定候选策略中选哪一个（`choice`）
+- 异常严重程度（`score`）
+- 是否需要人工介入（`noul`）
+
+它不生成自由文本，也不直接写命令。系统把异常类型、站级摘要和候选策略压缩后发给 Jev，再把返回的策略映射成工具提案；真正的写操作仍然经过命令层校验、授权、回读和补偿。
+
+```text
+anomaly.detected
+  → JEV_ENABLED=1 且 key 可用？
+      → Jev：strategy / severity / needs_human
+      → 校验选项、置信度、人工标记
+      → 映射为工具提案
+  → 关闭 / 无 key / 超时 / HTTP 错误 / 未知策略 / 低置信度
+      → PolicyModel（0 token）
+```
+
+`needs_human=true` 时只生成通知，不自动执行写操作。Jev 的超时、低置信度、未知策略和 `needs_human` 都会退回 PolicyModel，不会中断主循环。
+
+```ini
+JEV_ENABLED=1
+TYPESAFE_API_KEY=...
+JEV_BASE_URL=https://api.typesafe.ai/v1
+JEV_MODEL=jev-latest
+JEV_TIMEOUT_S=1.5
+JEV_MIN_CONFIDENCE=0.60
+```
+
+验证方式：
+
+```powershell
+cd backend
+python tools/jev_check.py
+```
+
+```text
+GET /api/agent/config
+```
+
+会返回 `jev.enabled` 与 `jev.available`。只有真实配置了 Key 并成功调用，`available` 才为 `true`；没有 Key 时整层自动禁用，系统继续使用 PolicyModel。
+
+注意：Jev 会把压缩后的站级状态发送到外部 API。真实项目需要先脱敏，或改用本地部署的决策模型。
+
 ---
 
 ## 5. 接口
@@ -699,6 +745,57 @@ python tools/perf_check.py --soak-minutes 10
 ```
 
 验证脚本保留在 `backend/tools/`；生成的截图、JSON 和课程报告不随仓库提交，已归档到仓库外。
+
+### 6.2 P95 压测
+
+测试口径：
+
+- 每个端点 `3` 轮 × `200` 请求，共 `600` 请求/端点
+- 并发 `8` 与 `16`
+- 独立 Uvicorn 实例（端口 `8011`），关闭 Agent watcher
+- 环境：Windows / Python 3.11 / 单机 Uvicorn
+- 只测内核 API，不包含 LLM 调用和 SSE 长连接
+- 端点：`/api/kernel/state`、`/api/series`、`/api/metrics`
+
+| 端点 | 8 并发 P95 | 16 并发 P95 |
+|---|---:|---:|
+| `/api/kernel/state` | 33.6–41.9 ms | 93.5–112.7 ms |
+| `/api/series` | 38.8–49.4 ms | 95.3–106.1 ms |
+| `/api/metrics` | 33.5–36.6 ms | 84.7–110.6 ms |
+
+- 8 并发：P95 全部低于 **50 ms**，错误 `0`
+- 8 并发：P99 为 `44.4–60.5 ms`
+- 16 并发压力档：P95 为 **84.7–112.7 ms**，错误 `0`
+
+### 6.3 Soak
+
+- 时长：**10 分钟**
+- 采样：**120 次**，5 秒间隔
+- 错误：**0**
+- RSS：**104.0 → 106.4 MB**，增长 **2.4 MB**
+- 最后事件序号：`954`
+- 最后虚拟时间：`2026-11-10 15:19:12`
+
+复现命令：
+
+```powershell
+cd backend
+
+# 8 并发 + 10 分钟 Soak
+python tools/perf_check.py --concurrency 8 --soak-minutes 10
+
+# 16 并发压力档
+python tools/perf_check.py --concurrency 16 --skip-soak
+```
+
+这些结果是**单机课程规模压测**，用于验证内核 API 的延迟和短时稳定性，不代表生产容量。长稳测试可把 `--soak-minutes` 改为 `30`。
+
+### 6.4 结果解释
+
+- 8 并发下三个核心接口 P95 均低于 50 ms，说明快照、曲线和指标重算在课程规模内不会成为瓶颈。
+- 16 并发压力档的 P95 升到 85–113 ms，主要来自单进程 Uvicorn、SQLite 读取和指标重算，不是网络带宽。
+- 10 分钟 Soak 的 RSS 增长 2.4 MB，事件序号持续推进，未出现错误采样；这只能说明短时无泄漏迹象，不能替代 30 分钟或更长测试。
+- 压测不包含 LLM 调用和 SSE 长连接，因此不能把这里的数字外推为 Agent 端到端延迟。
 
 ---
 

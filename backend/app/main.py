@@ -1,13 +1,10 @@
-"""PVSC-Agent 最小后端。
+"""PVSC-Agent 后端入口。
 
-已有：
-* 继承的日前 LP（只读接口）
+包含：
+* 日前 LP（只读接口）
 * 孪生内核：虚拟时钟、车辆到达、充电会话、异常、SQLite 事件流
+* 命令层、工具层、Agent Harness、检测服务、运行历史与日报
 * SSE：event / state 两类帧
-
-还没接：
-* 命令执行器 / 工具层 / Agent Harness
-* 前端的新视图（现有 UI 仍按旧 TwinState 结构消费 state 帧）
 """
 
 from __future__ import annotations
@@ -220,7 +217,7 @@ def daily_report(day: str | None = Query(None)):
     )
 
 
-# 兼容旧前端：/api/state 与 /api/kernel/state 同义
+# 兼容接口：/api/state 与 /api/kernel/state 同义
 @app.get("/api/state")
 async def compat_state() -> dict:
     return await kernel_state()
@@ -316,7 +313,7 @@ async def kernel_pause(body: PauseBody) -> dict:
     return {"paused": rt.sim.set_paused(body.paused)}
 
 
-# 兼容旧前端的控制路径
+# 兼容控制路径
 @app.post("/api/control/speed")
 async def compat_speed(body: SpeedBody) -> dict:
     _need_kernel()
@@ -335,7 +332,7 @@ class DispatchBody(BaseModel):
 
 @app.post("/api/control/dispatch")
 def compat_dispatch(body: DispatchBody) -> dict:
-    # LP 调度还没接到内核；先返回当前模式，避免旧前端按钮报错。
+    # LP 调度还没接到内核；先返回当前模式，避免前端按钮报错。
     return {"mode": "rule", "requested": body.mode,
             "note": "LP dispatch 将在 tools 层接入"}
 

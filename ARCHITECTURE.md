@@ -10,7 +10,7 @@
 | commands | ✅ 0.3 已实现（校验/回读/幂等/补偿） |
 | tools | ✅ 0.3 已实现（10 个工具） |
 | harness | ✅ 0.4（策略自动 + 手动 LLM） |
-| surfaces | ✅ 旧前端 + Agent Console |
+| surfaces | ✅ React 前端 + Agent Console |
 
 ## 1. 一句话
 
