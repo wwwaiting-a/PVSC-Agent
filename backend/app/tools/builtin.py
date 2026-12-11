@@ -1,4 +1,4 @@
-"""内置工具：读取、指标、储能/桩控制、维修通知、电话。
+"""内置工具：读取、指标、储能/桩控制、维修通知。
 
 工具是 Agent 唯一的动作入口：
 * 读工具自动执行；
@@ -99,7 +99,7 @@ class TwinTools:
         ))
         reg.register(ToolSpec(
             name="solve_plan",
-            description="求解日前 96 段 LP（Q1 站点版），返回费用/峰值/逐小时计划，用于和当前运行对比。",
+            description="求解日前 96 段 LP（站级版），返回费用/峰值/逐小时计划，用于和当前运行对比。",
             parameters={
                 "type": "object",
                 "properties": {
@@ -161,7 +161,7 @@ class TwinTools:
         ))
         reg.register(ToolSpec(
             name="notify_maintenance",
-            description="向运维系统发送告警：优先钉钉群机器人，其次通用 webhook；未配置时生成模拟工单号。",
+            description="向运维系统发送告警：优先通用 webhook；未配置时生成模拟工单号。",
             parameters={
                 "type": "object",
                 "properties": {
@@ -296,7 +296,7 @@ class TwinTools:
 
     def solve_plan(self, ctx: ToolContext, day: str | None = None,
                    soc_start_kwh: float | None = None) -> dict:
-        """Q1 日前 LP；默认用当前 SOC 与当前日期。"""
+        """日前 LP；默认用当前 SOC 与当前日期。"""
         if day:
             try:
                 d = datetime.fromisoformat(day)
@@ -311,7 +311,7 @@ class TwinTools:
         steps = plan["steps"]
         hourly = [steps[i] for i in range(0, len(steps), 4)]
         return {
-            "mode": "q1_day_ahead",
+            "mode": "day_ahead",
             "day": plan["day"],
             "summary": plan["summary"],
             "solver": plan["solver"],

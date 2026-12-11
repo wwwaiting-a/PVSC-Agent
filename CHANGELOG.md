@@ -105,34 +105,26 @@
 
 ## 0.3.4 — 2026-11-23
 
-移除电话功能，只保留钉钉真消息。
+收敛通知能力，仅保留 webhook 通知与模拟兜底。
 
-### 移除
-- `place_call` 工具与 `NotificationProvider.place_call`
-- Twilio Calls API、阿里云 `SingleCallByTts` 分支
-- 电话相关环境变量、UI 状态、文档与自检用例
-- 异常处置不再拨打电话；本地处置后仍 active 时说明“已通知运维，建议人工到场”
+### 变更
+- 移除未启用的通知通道及相关配置
+- 通知失败时回退模拟工单，不阻塞主循环
 
 ### 保留
-- 钉钉群机器人 markdown 告警（支持加签）
 - 通用 `MAINTENANCE_WEBHOOK_URL` 与模拟兜底
-- `tools/notify_check.py --dingtalk`
 
 ## 0.3.3 — 2026-11-23
 
-真实消息与真实电话。
+真实通知通道。
 
 ### 新增
-- 钉钉群机器人：markdown 告警、可选加签；优先于通用 webhook
-- Twilio Calls API：内联 TwiML + `Polly.Zhiyu` 中文播报，无需公网 webhook
-- 阿里云 `SingleCallByTts` 作为备选语音通道
+- 通用 webhook 通知：告警推送、失败回退
 - `notification.sent` 增加 provider/status/error，真实/模拟可区分
-- `tools/notify_check.py`：不启动 Web 服务也能联调钉钉/电话
-- 异常处置顺序改为 `notify → set_bess_power → read_anomalies → place_call`（本地无效才升级电话）
+- `tools/notify_check.py`：不启动 Web 服务也能联调通知通道
 
 ### 变更
-- `VOICE_PROVIDER` 默认 `twilio`
-- Agent Console 显示钉钉/电话通道是否已配置
+- Agent Console 显示通知通道是否已配置
 
 ## 0.3.2 — 2026-11-23
 
@@ -172,7 +164,7 @@
 - `app/harness/`：Session、DeepSeekAdapter、PolicyModel、权限门、trace、异常 watcher
 - 储能短期功率覆盖（`bess.override_*`，到期自动清除）
 - 充电桩限功率（`charger.limit_kw`）
-- 维修通知 / 电话：模拟通道 + 可选 webhook
+- 维修通知：模拟通道 + 可选 webhook
 - 新增 API：`/api/agent/*`、`/api/commands`、`/api/scenario/anomaly`
 - 新增自检：`tools/agent_check.py`
 

@@ -188,10 +188,7 @@ export function describe(e: TwinEvent): EventLine | null {
         detail: p.error,
       }
     case 'notification.sent': {
-      const isDing = p.channel === 'dingtalk'
-      const title = isDing
-        ? '已发送钉钉告警'
-        : `已发送维修工单 ${p.ticket_id ?? ''}`
+      const title = '已发送运维通知'
       const provider = p.provider ? `${p.provider} · ` : ''
       return {
         tone: p.status === 'failed' ? 'bad' : 'ok',

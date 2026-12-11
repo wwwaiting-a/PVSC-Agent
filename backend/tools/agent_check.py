@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-# 自检不向真实钉钉发消息
+# 自检不向真实通知通道发消息
 os.environ["DINGTALK_WEBHOOK"] = ""
 os.environ["DINGTALK_SECRET"] = ""
 os.environ["MAINTENANCE_WEBHOOK_URL"] = ""

@@ -1,4 +1,4 @@
-"""外部通知：钉钉真消息 + 通用 webhook + 模拟兜底。
+"""外部通知：通用 webhook + 模拟兜底。
 
 设计原则：
 * 只在 `.env`/环境变量里读取密钥，不落日志、不进事件；
@@ -27,7 +27,7 @@ class NotificationProvider:
         self.sim = sim
         self.timeout = float(os.getenv("NOTIFY_TIMEOUT_S", "5"))
 
-        # 钉钉群机器人
+        # 兼容 webhook 通道
         self.dingtalk_url = os.getenv("DINGTALK_WEBHOOK", "").strip()
         self.dingtalk_secret = os.getenv("DINGTALK_SECRET", "").strip()
 
@@ -79,7 +79,7 @@ class NotificationProvider:
         return data
 
     # ------------------------------------------------------------------
-    # 钉钉
+    # 兼容 webhook
     # ------------------------------------------------------------------
     async def _dingtalk(self, payload: dict) -> tuple[str, bool, str | None]:
         title = f"{payload['severity'].upper()} · {payload['title']}"

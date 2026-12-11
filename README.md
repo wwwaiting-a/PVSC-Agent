@@ -147,8 +147,7 @@ SIM_HORIZON_DAYS=7
 # JEV_TIMEOUT_S=1.5
 # JEV_MIN_CONFIDENCE=0.60
 
-DINGTALK_WEBHOOK=
-DINGTALK_SECRET=
+MAINTENANCE_WEBHOOK_URL=
 ```
 
 关键配置：
@@ -165,8 +164,7 @@ DINGTALK_SECRET=
 | `JEV_ENABLED` | `0` | 是否启用 Jev 快速决策层 |
 | `TYPESAFE_API_KEY` | 空 | TypeSafe 官方 Key；也兼容 `JEV_API_KEY` |
 | `JEV_MIN_CONFIDENCE` | `0.60` | 低于该置信度不采用 Jev 策略 |
-| `DINGTALK_WEBHOOK` | 空 | 钉钉群机器人；为空则模拟 |
-| `DINGTALK_SECRET` | 空 | 钉钉加签密钥 |
+| `MAINTENANCE_WEBHOOK_URL` | 空 | 通用运维 webhook；为空则模拟工单 |
 | `KERNEL_DB` | `backend/data/kernel.db` | SQLite 路径 |
 | `KERNEL_RESET` | `1` | 启动时清空事件表；不清运行历史 |
 
@@ -183,21 +181,13 @@ DINGTALK_SECRET=
 
 60× 约 2h48m；300× 约 34min 走完 7 天。
 
-### 1.8 钉钉真消息
+### 1.8 运维通知（可选）
+
+设置 `MAINTENANCE_WEBHOOK_URL` 后，`notify_maintenance` 会向该地址发送告警；未配置或调用失败时落回模拟工单，不阻塞主循环。
 
 ```ini
-DINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=<your-access-token>
-DINGTALK_SECRET=<your-sign-secret>
+MAINTENANCE_WEBHOOK_URL=https://example.com/ops/webhook
 ```
-
-联调：
-
-```powershell
-cd backend
-python tools/notify_check.py --dingtalk
-```
-
-未配置或调用失败自动落回模拟工单，不会假装成功。当前只做钉钉通知，没有电话功能。
 
 ### 1.9 常见问题
 
@@ -462,7 +452,7 @@ requested → validated → applied → verified
 - `ToolRegistry` 拒绝不在白名单中的调用
 - `ToolSpec` 声明参数 schema 与 `read` / `write` / `external` 权限
 - 写工具只构造 `Command`，交给 L2
-- `NotificationProvider`：钉钉群机器人 → 通用 webhook → 模拟；写 `notification.sent`
+- `NotificationProvider`：通用 webhook → 模拟工单；写 `notification.sent`
 - 外部失败不打断孪生，返回 `status/error` 由 Agent 决策
 
 **定义：Agent 能“看见/操作”的全部世界接口。**
@@ -531,7 +521,7 @@ LLM 失败 / Jev 超时 → PolicyModel 兜底
 | 权限 | 工具权限 + 命令层 `approved_by` 二次校验 |
 | 成本 | 自动 PolicyModel 0 token；Token 面板 |
 | 可复现 | 全局 seed、计数器 ID、同一 seed 事件流一致 |
-| 降级 | 无 key / 无网络 / 无钉钉 → PolicyModel / 模拟 |
+| 降级 | 无 key / 无网络 / 无 webhook → PolicyModel / 模拟 |
 
 ---
 
@@ -558,7 +548,7 @@ Agent → Tool → Command → CommandExecutor → Kernel
 - 白名单：不在 `ToolRegistry` 里的工具不能调用
 - JSON Schema：参数类型/范围在模型之外再校验一次
 - 权限：`read` / `write` / `external`
-- 外部通知：钉钉加签、失败模拟、`notification.sent`
+- 外部通知：webhook、失败模拟、`notification.sent`
 
 ### 4.4 Session 是工作单元
 
@@ -613,7 +603,7 @@ trigger / actor / model / steps / pending / usage / final / trace
 ```text
 notify_maintenance
   → NotificationProvider
-      → 钉钉群机器人（真消息，支持加签）
+      → 通用 webhook（可选）
       → 通用 MAINTENANCE_WEBHOOK_URL
       → 模拟工单
   → notification.sent
@@ -725,9 +715,6 @@ python tools/jev_check.py
 
 # 检测服务：遥测 -> anomaly.detected
 python tools/detection_check.py
-
-# 钉钉联调
-python tools/notify_check.py --dingtalk
 ```
 
 当前 `kernel_check` / `agent_check` / `detection_check` 均 ALL PASS。
@@ -848,9 +835,9 @@ PVSC-Agent/
 1. **检测是规则型**，不是学习型；注入保留为 Ground Truth 测试夹具。
 2. **没有认证/角色**：命令层会挡非法参数，但没有 operator/viewer/agent 账号体系。
 3. **性能验证是课程规模**：8 并发 P95 低于 50ms，16 并发压力档约 85–113ms；10 分钟 Soak 失败采样为 0，30 分钟长稳脚本已提供。
-4. **没有 Q2–Q4**：只有 Q1 日前 LP；随机规划、滚动修正、实时电价未接。
+4. **规划覆盖日前计划**：当前只有站级日前 LP；两阶段随机、滚动修正和实时电价尚未接入。
 5. **没有真实遥测**：目前是仿真内核；真实 OCPP/Modbus/MQTT 未接。
-6. **只做钉钉通知**：没有电话功能。
+6. **通知是可选适配**：未配置 webhook 时回退模拟工单，不影响主流程。
 7. **PDF 依赖 Edge**：没有 Edge 时日报接口返回 503。
 8. **Session 历史持久化**：事件日志仍按 `KERNEL_RESET` 默认清空，运行历史不删除。
 
@@ -865,7 +852,7 @@ PVSC-Agent/
 ## 10. 安全与密钥
 
 - 代码仓库不包含任何真实 API Key、Webhook 或数据库密码。
-- `DEEPSEEK_API_KEY`、`TYPESAFE_API_KEY`、`DINGTALK_WEBHOOK`、`DINGTALK_SECRET` 只从环境变量读取。
+- `DEEPSEEK_API_KEY`、`TYPESAFE_API_KEY`、`MAINTENANCE_WEBHOOK_URL` 只从环境变量读取。
 - 本地复制 `.env.example` 为 `.env` 后填写；`.env` 已在 `.gitignore` 中，不会进入提交。
 - 如果 Key 曾经出现在截图、日志或提交历史里，应立即在对应平台轮换，而不是只删除文件。
 - SQLite 不使用数据库密码；运行数据位于 `backend/data/`，默认不提交。

@@ -1,8 +1,8 @@
-"""联调真实钉钉消息，不走 Web 服务。
+"""联调真实通知通道，不走 Web 服务。
 
 用法：
     cd backend
-    python tools/notify_check.py --dingtalk
+    python tools/notify_check.py --webhook
 
 会读取项目根 .env；只打印状态，不打印任何密钥。
 """
@@ -28,7 +28,7 @@ async def main() -> None:
     except Exception:
         pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dingtalk", action="store_true", help="发一条钉钉测试消息")
+    ap.add_argument("--webhook", action="store_true", help="发送一条 webhook 测试消息")
     ap.add_argument("--message", default="PVSC-Agent 测试告警：储能电芯过温，请立即处理。")
     args = ap.parse_args()
 
@@ -39,18 +39,18 @@ async def main() -> None:
     print("=" * 60)
     print("PVSC-Agent notify check")
     print("=" * 60)
-    print(f"dingtalk configured : {provider.dingtalk_configured}")
-    print(f"generic maintenance : {bool(provider.maintenance_url)}")
+    print(f"notification configured : {bool(provider.dingtalk_configured or provider.maintenance_url)}")
+    print(f"generic maintenance     : {bool(provider.maintenance_url)}")
 
-    if not args.dingtalk:
-        print("\n没有指定动作；加 --dingtalk。")
+    if not args.webhook:
+        print("\n没有指定动作；加 --webhook。")
         return
 
     res = await provider.notify_maintenance(
         severity="warning", title="PVSC-Agent 联调",
         detail=args.message, device="BESS-01", anomaly_id="test",
     )
-    print("\n[dingtalk]")
+    print("\n[webhook]")
     print(f"  channel   {res['channel']} / {res.get('provider')}")
     print(f"  status    {res['status']}  simulated={res['simulated']}")
     print(f"  ticket    {res['ticket_id']}")

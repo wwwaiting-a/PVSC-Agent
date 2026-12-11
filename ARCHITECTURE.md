@@ -6,7 +6,7 @@
 | 模块 | 状态 |
 |---|---|
 | kernel | ✅ 0.2 已实现（时钟/状态/事件/到达/会话/储能/异常） |
-| models | 🟡 只有日前 LP（Q1 站级版）；Q2–Q4 待接 |
+| models | 🟡 只有站级日前 LP；两阶段随机、滚动修正、实时电价未接入 |
 | commands | ✅ 0.3 已实现（校验/回读/幂等/补偿） |
 | tools | ✅ 0.3 已实现（10 个工具） |
 | harness | ✅ 0.4（策略自动 + 手动 LLM） |
@@ -32,7 +32,7 @@
                │ 工具调用（JSON Schema）     │ 结果 / 事件
 ┌──────────────┴──────────────────────────┴─────────────────┐
 │ L2 Tools：read_state / read_series / list_events / metrics │
-│           solve_plan(q1..q4) / run_scenario / inject_fault  │
+│           solve_plan(mode) / run_scenario / inject_fault  │
 │           set_dispatch / set_charger_limit / focus_device   │
 └──────────────▲──────────────────────────▲─────────────────┘
                │ 命令（前置校验·回读·幂等） │ 快照 / 事件
@@ -41,7 +41,7 @@
 └──────────────▲──────────────────────────▲─────────────────┘
                │                           │
 ┌──────────────┴───────────────────────────┴────────────────┐
-│ L0 World：物理仿真（光伏/储能/充电/负荷）+ 优化模型 Q1–Q4 │
+│ L0 World：物理仿真（光伏/储能/充电/负荷）+ 日前 LP 优化模型 │
 └───────────────────────────────────────────────────────────┘
 ```
 
@@ -74,7 +74,7 @@
 | 模块 | 目录（计划） | 职责 | 不做什么 |
 |---|---|---|---|
 | kernel | `backend/app/kernel/` | 虚拟时钟、状态中枢、事件日志、命令执行器 | 不调 LLM、不做优化 |
-| models | `backend/app/models/` | Q1 日前 LP、Q2 两阶段随机、Q3 滚动、Q4 实时电价 | 不碰 UI、不直接改状态 |
+| models | `backend/app/models/` | 日前 LP；两阶段随机、滚动修正、实时电价未接入 | 不碰 UI、不直接改状态 |
 | commands | `backend/app/commands/` | 命令 schema、前置校验、回读、补偿、幂等 | 不做业务推理 |
 | tools | `backend/app/tools/` | 把 kernel/models 包装成带 schema 的工具 | 不绕过 commands 写状态 |
 | harness | `backend/app/harness/` | 会话、上下文、模型适配、权限门、trace、主循环 | 不做物理计算 |
@@ -92,11 +92,11 @@
 | `list_events` | 读 | 自动 | 按 seq/type 增量读取 |
 | `get_metrics` | 读 | 自动 | 从事件日志重算指标 |
 | `read_anomalies` | 读 | 自动 | active + 最近 raised |
-| `solve_plan` | 推演 | 自动 | Q1 日前 LP（Q2–Q4 待接） |
+| `solve_plan` | 推演 | 自动 | 日前 LP；其他模式未接入 |
 | `set_bess_power` | 写 | **需授权** | 储能短期功率覆盖 |
 | `clear_bess_override` | 写 | **需授权** | 清除覆盖，回自动调度 |
 | `set_charger_limit` | 写 | **需授权** | 改单桩功率上限 |
-| `notify_maintenance` | 外部 | **需授权** | 钉钉/webhook/模拟告警 |
+| `notify_maintenance` | 外部 | **需授权** | 通用 webhook / 模拟告警 |
 
 > 写工具必须经过 `commands` 执行器：前置校验 → dry-run → 执行 → 回读 → 一致才提交；不一致补偿回滚。
 > 规划中：`run_scenario`、`focus_device`、`acknowledge_anomaly`。
@@ -123,7 +123,7 @@ notification.sent
 1. 触发      事件 / 定时 / 用户输入
 2. 观察      read_state + read_series + list_events（摘要 + 句柄）
 3. 诊断      规则/指标异常检测；必要时 run_scenario 对比
-4. 求解      solve_plan（Q1–Q4 之一或多次）
+4. 求解      solve_plan（日前 LP）
 5. 提案      proposal：动作、理由、预期指标、风险、回滚方案
 6. 授权      人工 approve/reject；写工具没有授权不允许执行
 7. 执行      command executor：校验 → 应用 → 回读
@@ -154,7 +154,7 @@ class ModelAdapter(Protocol):
   "trigger": "alarm.TR_OVERLOAD",
   "steps": [
     {"n": 1, "tool": "read_state", "args": {}, "ms": 12, "summary": "..."},
-    {"n": 2, "tool": "solve_plan", "args": {"mode": "q3"}, "ms": 480, "summary": "..."},
+    {"n": 2, "tool": "solve_plan", "args": {"day": "2026-11-10"}, "ms": 480, "summary": "..."},
     {"n": 3, "tool": "set_dispatch", "args": {"mode": "plan"}, "approval": "user:operator"}
   ],
   "outcome": {"intended": {...}, "observed": {...}, "ok": true}

@@ -212,7 +212,7 @@ class PolicyModel:
             if name not in used:
                 return self._reply([(name, args)], meta=meta)
 
-        # 本地处置后复查：异常仍在，交由人工/运维跟进（不再拨打电话）
+        # 本地处置后复查：异常仍在，交由人工/运维跟进。
         if (kind == "bess.over_temp" and "read_anomalies" in used):
             still = any(
                 a.get("kind") == "bess.over_temp"

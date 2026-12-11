@@ -123,22 +123,22 @@ POST /api/commands
 | `list_events` | read | 最近事件，可按类型前缀过滤 |
 | `get_metrics` | read | 从事件日志重算完成率、平均等待、排队峰值、异常数、电量/电费 |
 | `read_anomalies` | read | 当前 active 异常 + 最近 raised |
-| `solve_plan` | read | 求解 Q1 日前 96 段 LP，返回费用/峰值/逐小时计划 |
+| `solve_plan` | read | 求解日前 96 段 LP，返回费用/峰值/逐小时计划 |
 | `set_bess_power` | write | 走 `CommandExecutor`，需授权 |
 | `set_charger_limit` | write | 走 `CommandExecutor`，需授权 |
 | `clear_bess_override` | write | 走 `CommandExecutor`，需授权 |
-| `notify_maintenance` | external | 钉钉群机器人 / 通用 webhook / 模拟工单 |
+| `notify_maintenance` | external | 通用 webhook / 模拟工单 |
 
 ### 2.1 读工具
 
 `read_state` 只返回决策需要的摘要，不返回整份快照； `read_series` 默认 30 个点；
 `list_events` 默认最近 20 条； `get_metrics` 从事件日志重算，不读前端写死的数字。
 
-`solve_plan` 默认用当前日期和当前 SOC 求解 Q1 日前计划，返回：
+`solve_plan` 默认用当前日期和当前 SOC 求解日前计划，返回：
 
 ```json
 {
-  "mode": "q1_day_ahead",
+  "mode": "day_ahead",
   "day": "2026-11-10",
   "summary": {"total_cost_yuan": 4153.06, "peak_kw": 320.1, "...": "..."},
   "solver": {"status": 0, "message": "Optimal"},
@@ -153,29 +153,26 @@ POST /api/commands
 
 ### 2.3 外部工具
 
-`notify_maintenance` 由 `NotificationProvider` 执行，优先级：
+`notify_maintenance` 由 `NotificationProvider` 执行：
 
 ```
-钉钉群机器人 → MAINTENANCE_WEBHOOK_URL → 模拟
+MAINTENANCE_WEBHOOK_URL → 模拟工单
 ```
 
 | 环境变量 | 作用 |
 |---|---|
-| `DINGTALK_WEBHOOK` | 钉钉群机器人 Webhook |
-| `DINGTALK_SECRET` | 钉钉加签密钥（可选） |
 | `MAINTENANCE_WEBHOOK_URL` | 通用 HTTP POST 地址（可选） |
 | `NOTIFY_TIMEOUT_S` | 超时，默认 5 s |
 
-- 钉钉消息是 markdown，包含设备、虚拟时间、异常 ID、详情；
-- 加了 `DINGTALK_SECRET` 就自动加签，没加就直接 POST；
-- 钉钉失败会返回 `status=failed` 和 `error`，不会静默成功；
+- 发送 JSON，包含设备、虚拟时间、异常 ID、详情；
+- 失败会返回 `status=failed` 和 `error`，不会静默成功；
 - 未配置任何通道时返回 `simulated=True` 和模拟工单号，并写 `notification.sent` 事件。
 
 联调：
 
 ```powershell
 cd backend
-python tools/notify_check.py --dingtalk
+python tools/notify_check.py --webhook
 ```
 
 ---
@@ -412,9 +409,9 @@ python -m app.harness.cli --prompt "请检查当前运行状态" --auto-approve
 |---|---|
 | 命令 | 合法/非法、回读、4 条事件、幂等、幂等冲突、超功率、Agent 未授权 |
 | 桩命令 | 限功率生效、超额定拒绝、清除覆盖、覆盖到期自动清除 |
-| 工具 | 未授权拒绝、已授权放行、钉钉通知、notification.sent 落库 |
+| 工具 | 未授权拒绝、已授权放行、通知发送、notification.sent 落库 |
 | 权限 | 未授权停在 needs_approval、授权后执行、桩限功率生效 |
-| 异常 | PolicyModel 发出钉钉通知/储能保险动作、trace 落盘 |
+| 异常 | PolicyModel 发出通知/储能保险动作、trace 落盘 |
 | 读取 | get_metrics、read_state、read_series、list_events、solve_plan |
 | 兜底 | 无 key 时 DeepSeekAdapter 退回 PolicyModel |
 
@@ -442,13 +439,13 @@ override -> {kw: 0, by: tester}
 ## 6. 当前边界
 
 1. **已联调 `deepseek-flash`**：真实模型能调用 `read_state` / `notify_maintenance` 等工具；复杂异常的 tool 提示词仍需调优。
-2. **只做钉钉通知，没有电话功能**：未配置/失败时自动模拟，不会假装成功。
+2. **通知可选**：未配置 webhook 时自动回退模拟工单，不阻塞主流程。
 3. **Agent Console 还没有会话筛选、trace 回放、工具卡重跑**。
 4. **session 在内存、trace 在文件**：进程重启后会话列表清空，trace 保留。
 5. **幂等缓存是内存**：重启后失效。
 6. **异常仍是注入式**，不是检测式；没有 ack/close。
 7. **没有登录/角色**：本地演示；生产需要 operator/viewer/agent 的认证。
-8. **`solve_plan` 只有 Q1**，且用解析负荷/当前 SOC 近似，不是滚动计划。
+8. **`solve_plan` 只有日前 LP**，且用解析负荷/当前 SOC 近似，不是滚动计划。
 
 ---
 
@@ -457,5 +454,5 @@ override -> {kw: 0, by: tester}
 1. Agent Console 细节：会话筛选、trace 回放、工具卡直接重跑；
 2. DeepSeek 4.1 flash 联调（key + model id + 失败兜底演练）；
 3. 异常检测 `anomaly.detected`（规则/统计）+ ack/close；
-4. Q2–Q4：随机规划、滚动修正、实时电价；
+4. 随机规划、滚动修正、实时电价；
 5. 五场景脚本 + 指标 API + P95/Soak。
