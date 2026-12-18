@@ -60,6 +60,24 @@ class ScriptedModel:
         )
 
 
+class FaultyReadbackExecutor(CommandExecutor):
+    """只扰动回读观测，让补偿分支在离线自检中真实可触发。"""
+
+    def __init__(self, sim, *, action: str) -> None:
+        super().__init__(sim)
+        self.faulty_action = action
+
+    def _apply(self, cmd: Command):
+        old, intended, observed = super()._apply(cmd)
+        if cmd.action == self.faulty_action:
+            observed = dict(observed)
+            if cmd.action == "set_bess_power":
+                observed["kw"] = float(observed["kw"]) + 1.0
+            elif cmd.action == "clear_bess_override":
+                observed["kw"] = 0.0
+        return old, intended, observed
+
+
 def build():
     store = EventStore(":memory:")
     sim = Simulator(store)
@@ -141,6 +159,54 @@ async def main() -> None:
           sim.snapshot()["bess"].get("override") is None)
     check("覆盖到期事件已落库",
           any(e.type == "bess.override_cleared" for e in store.since(0, 10000)))
+
+    print("\n[1b] BESS 回读失败后的精确补偿")
+    store_b, sim_b, commands_b, _, _ = build()
+    seeded = commands_b.execute(Command(
+        action="set_bess_power", target="BESS-01",
+        params={"kw": 40, "duration_s": 1200},
+        actor="operator", reason="old override",
+    ))
+    check("旧覆盖作为补偿基线", seeded.ok)
+    old_override = sim_b.snapshot()["bess"]["override"]
+    sim_b.run_for(60 / 3600.0)
+
+    faulty_set = FaultyReadbackExecutor(sim_b, action="set_bess_power")
+    failed_set = faulty_set.execute(Command(
+        action="set_bess_power", target="BESS-01",
+        params={"kw": 80, "duration_s": 600},
+        actor="operator", reason="faulty set probe",
+    ))
+    restored = sim_b.snapshot()["bess"]["override"]
+    check("BESS 新设定回读不一致会走 verify_failed",
+          not failed_set.ok and failed_set.code == "verify_failed",
+          str(failed_set.code))
+    check("补偿恢复旧功率值 40 kW",
+          restored is not None and restored["kw"] == 40.0, str(restored))
+    check("补偿保留原绝对到期时间",
+          restored is not None and restored["until"] == old_override["until"],
+          f"{restored and restored.get('until')} vs {old_override['until']}")
+    check("补偿恢复原归属元数据",
+          restored is not None
+          and restored["by"] == old_override["by"]
+          and restored["reason"] == old_override["reason"],
+          str(restored))
+
+    before_clear = sim_b.snapshot()["bess"]["override"]
+    sim_b.run_for(30 / 3600.0)
+    faulty_clear = FaultyReadbackExecutor(sim_b, action="clear_bess_override")
+    failed_clear = faulty_clear.execute(Command(
+        action="clear_bess_override", target="BESS-01", params={},
+        actor="operator", reason="faulty clear probe",
+    ))
+    after_clear = sim_b.snapshot()["bess"]["override"]
+    check("BESS 清除回读不一致会走 verify_failed",
+          not failed_clear.ok and failed_clear.code == "verify_failed",
+          str(failed_clear.code))
+    check("清除失败后恢复旧覆盖的完整快照",
+          after_clear == before_clear,
+          f"{after_clear} vs {before_clear}")
+    store_b.close()
 
     print("\n[2] 工具权限与外部动作")
     denied = await tools.call("set_charger_limit",

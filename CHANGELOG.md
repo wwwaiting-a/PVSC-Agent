@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2 — 2026-12-18
+
+### 修复
+- BESS 命令回读不一致后的补偿改为恢复旧快照：保留原绝对到期时间及
+  `override_by` / `override_reason`，不再从当前虚拟时间重新给 300 秒
+- `agent_check.py` 增加 BESS 设定/清除回读失败的补偿回归检查
+
 ## 0.7.1 — 2026-11-30
 
 对齐 TypeSafe/Jev 官方 API schema。

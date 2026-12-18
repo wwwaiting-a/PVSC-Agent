@@ -907,6 +907,31 @@ class Simulator:
         self.bess.override_reason = reason
         return self.snapshot()["bess"]
 
+    def restore_bess_override(self, *, kw: float | None,
+                              until: str | datetime | None,
+                              by: str | None, reason: str = "") -> dict:
+        """按旧快照原样恢复覆盖状态，供执行失败后的补偿使用.
+
+        与 apply_bess_override 的“从现在起持续 duration_s 秒”不同，这里恢复
+        原始的绝对到期时间和归属元数据，不能把旧覆盖的剩余有效期重置。
+        """
+        if kw is None:
+            self.bess.override_kw = None
+            self.bess.override_until = None
+            self.bess.override_by = None
+            self.bess.override_reason = ""
+        else:
+            self.bess.override_kw = float(kw)
+            if until is None:
+                self.bess.override_until = None
+            elif isinstance(until, datetime):
+                self.bess.override_until = until
+            else:
+                self.bess.override_until = datetime.fromisoformat(until)
+            self.bess.override_by = by
+            self.bess.override_reason = reason or ""
+        return self.snapshot()["bess"]
+
     def clear_bess_override(self, by: str, reason: str) -> dict:
         self.bess.override_kw = None
         self.bess.override_until = None

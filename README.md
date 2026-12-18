@@ -9,7 +9,7 @@
 
 > 事件是事实，命令是意图，工具是动作面，Session 是工作单元，Trace 是证据，页面是投影。
 
-- 当前版本：`0.7.1`
+- 当前版本：`0.7.2`
 - 运行地址：<http://127.0.0.1:8000>
 - 详细文档：[ARCHITECTURE.md](ARCHITECTURE.md)、[docs/02-commands-tools-harness.md](docs/02-commands-tools-harness.md)
 

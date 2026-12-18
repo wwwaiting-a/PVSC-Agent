@@ -265,13 +265,14 @@ class CommandExecutor:
 
     def _restore(self, cmd: Command, old: dict) -> None:
         if cmd.action in ("set_bess_power", "clear_bess_override"):
-            kw = old.get("override_kw")
-            if kw is None:
-                self.sim.clear_bess_override("system", "compensate")
-            else:
-                self.sim.apply_bess_override(
-                    float(kw), 300, by="system", reason="compensate",
-                )
+            # 补偿必须回到旧快照的绝对到期时刻与原始归属，而不是从当前
+            # 虚拟时间起重新给 300 秒；否则会截短旧覆盖的剩余有效期。
+            self.sim.restore_bess_override(
+                kw=old.get("override_kw"),
+                until=old.get("override_until"),
+                by=old.get("override_by"),
+                reason=old.get("override_reason") or "",
+            )
         elif cmd.action == "set_charger_limit":
             ch = self._charger(old.get("charger_id"))
             if ch is None:
