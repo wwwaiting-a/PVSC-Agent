@@ -20,6 +20,7 @@ from pathlib import Path
 from ..config import AGENT
 from ..tools.registry import ToolRegistry
 from .context import build_messages
+from .intent import evaluate_parameter_intent
 from .model import ModelAdapter, PolicyModel, ToolCall
 from .permission import approval_actor, is_high_risk
 from .session import AgentSession, new_session, write_trace
@@ -56,11 +57,24 @@ class AgentHarness:
                   trigger: str = "manual",
                   anomaly_id: str | None = None,
                   auto_approve: bool = False,
-                  actor: str = "operator") -> dict:
+                  actor: str = "operator",
+                  intent: dict | None = None,
+                  adjustment_policy: str | None = None) -> dict:
+        normalized_intent = None
+        if intent is not None:
+            normalized_intent = dict(intent)
+            if adjustment_policy is not None:
+                normalized_intent["adjustment_policy"] = adjustment_policy
+            normalized_intent.setdefault("adjustment_policy", "exact")
+        session_policy = (
+            normalized_intent.get("adjustment_policy")
+            if normalized_intent is not None else None
+        )
         session = new_session(
             trigger, actor, model=self._model_name(),
             prompt=prompt, anomaly_id=anomaly_id,
             t_virtual=self.sim.t_virtual.isoformat(timespec="seconds"),
+            intent=normalized_intent, adjustment_policy=session_policy,
         )
         self.sessions[session.id] = session
         session.messages = build_messages(session, self.sim)
@@ -71,6 +85,8 @@ class AgentHarness:
             "model": session.model,
             "anomaly_id": anomaly_id,
             "auto_approve": auto_approve,
+            "intent": normalized_intent,
+            "adjustment_policy": session_policy,
         })
         self._save(session)
         try:
@@ -244,6 +260,47 @@ class AgentHarness:
                               "error": f"工具不在白名单: {call.name}"}
                     self._append_tool_result(session, call, result, 0.0)
                     continue
+
+                # Optional structured parameter-intent guard. It is active only
+                # when the caller supplies an operator intent; old runs keep
+                # their numeric-only behaviour unchanged.
+                if session.intent is not None:
+                    decision = evaluate_parameter_intent(session.intent, call.name, call.args)
+                    self._emit("intent.evaluated", {
+                        "session_id": session.id,
+                        "tool": call.name,
+                        "args": call.args,
+                        "intent": session.intent,
+                        **decision.to_dict(),
+                    })
+                    if not decision.allowed:
+                        result = {
+                            "ok": False, "tool": call.name,
+                            "code": decision.verdict,
+                            "error": decision.reason,
+                            "intent": decision.to_dict(),
+                        }
+                        session.steps.append({
+                            "n": len(session.steps) + 1,
+                            "phase": "intent_guard",
+                            "tool": call.name,
+                            "args": call.args,
+                            "ok": False,
+                            "code": decision.verdict,
+                            "ms": 0.0,
+                            "result": _short(result, 1200),
+                        })
+                        self._emit("agent.tool_call", {
+                            "session_id": session.id,
+                            "tool": call.name,
+                            "args": call.args,
+                            "ok": False,
+                            "code": decision.verdict,
+                            "ms": 0.0,
+                            "summary": _short(result, 500),
+                        })
+                        self._append_tool_result(session, call, result, 0.0)
+                        continue
 
                 if is_high_risk(spec) and not (auto_approve or session.allow_write):
                     session.pending = {

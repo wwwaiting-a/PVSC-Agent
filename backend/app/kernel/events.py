@@ -27,6 +27,8 @@ EVENT_TYPES = frozenset({
     "agent.session.started", "agent.step", "agent.tool_call",
     "agent.proposal", "agent.approved", "agent.rejected", "agent.final",
     "agent.paused", "agent.resumed", "agent.error",
+    # Structured parameter-intent fidelity guard (opt-in)
+    "intent.evaluated",
     # 外部动作
     "notification.sent",
     # 异常

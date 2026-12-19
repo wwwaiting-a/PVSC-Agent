@@ -29,6 +29,8 @@ class AgentSession:
     error: str | None = None
     allow_write: bool = False
     approved_by: str | None = None
+    intent: dict | None = None
+    adjustment_policy: str | None = None
 
     @property
     def id_short(self) -> str:
@@ -41,7 +43,9 @@ class AgentSession:
 def new_session(trigger: str, actor: str, *, model: str,
                 prompt: str | None = None,
                 anomaly_id: str | None = None,
-                t_virtual: str | None = None) -> AgentSession:
+                t_virtual: str | None = None,
+                intent: dict | None = None,
+                adjustment_policy: str | None = None) -> AgentSession:
     return AgentSession(
         id=new_id("as"),
         trigger=trigger,
@@ -51,6 +55,8 @@ def new_session(trigger: str, actor: str, *, model: str,
         model=model,
         prompt=prompt,
         anomaly_id=anomaly_id,
+        intent=intent,
+        adjustment_policy=adjustment_policy,
     )
 
 

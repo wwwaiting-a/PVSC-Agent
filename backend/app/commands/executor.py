@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from .schemas import Command, CommandRejected, CommandResult
 from ..config import STATION
@@ -267,9 +267,23 @@ class CommandExecutor:
         if cmd.action in ("set_bess_power", "clear_bess_override"):
             # 补偿必须回到旧快照的绝对到期时刻与原始归属，而不是从当前
             # 虚拟时间起重新给 300 秒；否则会截短旧覆盖的剩余有效期。
+            old_until = old.get("override_until")
+            old_kw = old.get("override_kw")
+            if old_kw is not None and old_until is not None:
+                # 如果保存的授权在补偿时已经到期，就不能把一个过去的到期
+                # 时间写回去，更不能重新激活它；保持“无覆盖”的失效状态。
+                try:
+                    expired = datetime.fromisoformat(str(old_until)) <= self.sim.t_virtual
+                except (TypeError, ValueError):
+                    expired = False
+                if expired:
+                    self.sim.clear_bess_override(
+                        by="system", reason="expired before compensation",
+                    )
+                    return
             self.sim.restore_bess_override(
-                kw=old.get("override_kw"),
-                until=old.get("override_until"),
+                kw=old_kw,
+                until=old_until,
                 by=old.get("override_by"),
                 reason=old.get("override_reason") or "",
             )

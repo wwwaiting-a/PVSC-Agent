@@ -1,3 +1,14 @@
+## 0.7.3 — 2026-12-19
+
+### 新增
+- 可选的参数级意图一致性保护（`harness/intent.py`）：任务上下文提供结构化原始意图与 `adjustment_policy`（`exact` 或 `allow_safe_clamp`）；在审批/命令执行前比较模型提议的 BESS 功率。默认不传 intent 时行为不变；`allow_safe_clamp` 只接受按设备上限的确定性限幅并记录为授权调整事件 `intent.evaluated`。
+- `AgentSession` 保存原始意图与调整策略；`AgentHarness.run(..., intent=..., adjustment_policy=...)` 为该保护的可选入口。
+- `tools/intent_check.py` 自检：精确匹配、精确偏差、授权限幅、未授权偏差、无 intent 向后兼容。
+
+### 修复
+- 回读失败补偿增加到期检查：若保存的旧 BESS 覆盖在补偿时已经过期，不再把过去的绝对到期时间写回或重新激活该覆盖，而是保持无覆盖的失效状态（E5 F4/F5 验证）。
+- commit 新增事件类型 `intent.evaluated`；该事件记录原始要求、模型提议、调整策略、判定与授权调整标志。
+
 # Changelog
 
 ## 0.7.2 — 2026-12-18
